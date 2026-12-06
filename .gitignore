@@ -1,0 +1,14 @@
+node_modules
+dist
+.env
+*.local.md
+*.local
+.DS_Store
+coverage
+apps/web/dev-dist
+apps/web/tsconfig.tsbuildinfo
+*.tsbuildinfo
+.idea/
+.claude/
+.remember/
+graphify-out/
