@@ -15,7 +15,7 @@ function HBars({ rows, max, label }: { rows: Bar[]; max: number; label: string }
         const y = i * rowH;
         const w = max > 0 ? Math.max(r.value > 0 ? 3 : 0, (r.value / max) * W) : 0;
         return (
-          <g key={r.label}>
+          <g key={i}>
             <text className="chart-text" x={0} y={y + 11} fontSize="11.5">{r.label}</text>
             <text className="chart-text" x={W} y={y + 11} fontSize="11.5" textAnchor="end" fontWeight="600">{r.text}</text>
             <rect className="chart-track" x={0} y={y + 16} width={W} height={bar} rx={4} />

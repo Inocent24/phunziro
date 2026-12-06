@@ -151,6 +151,15 @@ type MapKey = 'date' | 'amount' | 'reference' | 'txn_id';
 const MAP_LABEL: Record<MapKey, string> = { date: 'Date', amount: 'Amount received', reference: 'Reference or details (where the admission number is)', txn_id: 'Transaction ID' };
 const STATUS_BADGE: Record<string, [string, string]> = { matched: ['paid', 'Match'], unmatched: ['warn', 'No match'], duplicate: ['owed', 'Already recorded'], invalid: ['owed', 'Cannot read'], ignored: ['', 'Not received'] };
 
+/** First-time guess from the header names; the person still checks it. */
+function guessMapping(cols: string[]): Record<MapKey, number> {
+  const find = (re: RegExp, skip: number[] = []) => cols.findIndex((c, i) => !skip.includes(i) && re.test(c));
+  const date = find(/date|time/i);
+  const txn_id = find(/trans|txn|\bid\b|receipt/i, [date]);
+  const amount = find(/amount|credit|received|paid in/i, [date, txn_id]);
+  const reference = find(/detail|reference|ref|narrat|descr|message|note/i, [date, txn_id, amount]);
+  return { date, amount, reference, txn_id };
+}
 export function ImportTab() {
   const [csv, setCsv] = useState('');
   const [fileName, setFileName] = useState('');
@@ -172,7 +181,7 @@ export function ImportTab() {
     const r = await run(() => api('/import/parse', { body: { csv: text } }));
     if (r) {
       setParsed(r);
-      setMap(r.mapping ?? { date: -1, amount: -1, reference: -1, txn_id: -1 });
+      setMap(r.mapping ?? guessMapping(r.columns));
       if (r.method) setMethod(r.method);
     }
   };
