@@ -34,7 +34,8 @@ export async function recordPayment(c: PoolClient, p: NewPayment): Promise<{ pay
 
 /** Voided payments are kept (struck through) but no longer count towards any balance. */
 export async function voidPayment(c: PoolClient, o: { schoolId: string; paymentId: string; campusId: string | null; reason: string; userId: string }) {
-  const cur = (await c.query('SELECT * FROM payments WHERE id=$1 AND school_id=$2 AND ($3::uuid IS NULL OR campus_id=$3) FOR UPDATE', [o.paymentId, o.schoolId, o.campusId])).rows[0];
+  const cur = (await c.query(`SELECT * FROM payments WHERE id=$1 AND school_id=$2
+     AND ($3::uuid IS NULL OR campus_id=$3 OR pupil_id IN (SELECT id FROM pupils WHERE campus_id=$3)) FOR UPDATE`, [o.paymentId, o.schoolId, o.campusId])).rows[0];
   if (!cur) throw new HttpError(404, 'Payment not found');
   if (cur.voided_at) throw new HttpError(409, 'This payment is already voided');
   const row = (await c.query('UPDATE payments SET voided_at=now(), voided_by=$2, void_reason=$3 WHERE id=$1 RETURNING *', [o.paymentId, o.userId, o.reason])).rows[0];

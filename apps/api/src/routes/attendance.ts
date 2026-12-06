@@ -1,4 +1,5 @@
 import { Request, Router } from 'express';
+import { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { pool } from '../db';
 import { audit } from '../audit';
@@ -12,7 +13,8 @@ import { assertStreamAccess, loadTerm, streamAccess, visibleStreamIds } from '..
 
 const STATUS = ['present', 'absent', 'late', 'excused'] as const;
 const clientTs = z.string().datetime({ offset: true });
-const row = z.object({ client_uuid: uuid, pupil_id: uuid, date: dateStr, status: z.enum(STATUS), client_ts: clientTs });
+// user_id and school_id: who the phone says queued the row. A row queued by someone else is refused, never saved under this session.
+const row = z.object({ client_uuid: uuid, pupil_id: uuid, date: dateStr, status: z.enum(STATUS), client_ts: clientTs, user_id: uuid.optional(), school_id: uuid.optional() });
 const MAX_BATCH = 500;
 
 /** A phone's clock can be wrong. A timestamp from the future would win every later edit, so it is capped at the server time. */
@@ -24,6 +26,13 @@ export function dateError(role: string, date: string): string | null {
   if (date > today) return 'A register cannot be saved for a future date';
   if (role === 'teacher' && date < addDays(today, -1)) return 'Teachers can only change today and yesterday. Ask the head teacher to correct older days.';
   return null;
+}
+
+/** A term that has ended is closed for teachers: head and owner can still correct it (every change is audited). */
+export async function endedTermError(schoolId: string, role: string, date: string, db: Pool | PoolClient = pool): Promise<string | null> {
+  if (role !== 'teacher') return null;
+  const t = (await db.query('SELECT number FROM terms WHERE school_id=$1 AND start_date <= $2 AND end_date >= $2 AND end_date < $3 LIMIT 1', [schoolId, date, todayStr()])).rows[0];
+  return t ? `Term ${t.number} has ended, so its registers are closed. Ask the head teacher to correct it.` : null;
 }
 
 type Rejected = { client_uuid: string; error: string; status: number };
@@ -41,6 +50,7 @@ export async function applyAttendance(req: Request, rows: z.infer<typeof row>[],
   const rejected: Rejected[] = [];
   const good: (z.infer<typeof row> & { stream_id: string })[] = [];
   for (const r of rows) {
+    if ((r.user_id && r.user_id !== u.id) || (r.school_id && r.school_id !== u.school_id)) { rejected.push({ client_uuid: r.client_uuid, error: 'This was saved on the phone by another user, so it was not sent', status: 403 }); continue; }
     const p = pupils.get(r.pupil_id);
     if (!p) { rejected.push({ client_uuid: r.client_uuid, error: 'Pupil not found', status: 404 }); continue; }
     if (!streamOk.has(p.stream_id)) {
@@ -48,7 +58,7 @@ export async function applyAttendance(req: Request, rows: z.infer<typeof row>[],
       streamOk.set(p.stream_id, !!(await streamAccess(req, s)));
     }
     if (!streamOk.get(p.stream_id)) { rejected.push({ client_uuid: r.client_uuid, error: 'You do not take the register for this class', status: 403 }); continue; }
-    const de = dateError(u.role, r.date);
+    const de = dateError(u.role, r.date) ?? (await endedTermError(u.school_id, u.role, r.date));
     if (de) { rejected.push({ client_uuid: r.client_uuid, error: de, status: 403 }); continue; }
     good.push({ ...r, stream_id: p.stream_id });
   }
@@ -71,7 +81,7 @@ export async function applyAttendance(req: Request, rows: z.infer<typeof row>[],
       } else skipped++;
     }
     if (changes.length) {
-      await audit(c, u.school_id, u.id, 'attendance.save', 'attendance', null, null, { saved, changed: changes.length, changes: changes.slice(0, 300) });
+      await audit(c, u.school_id, u.id, 'attendance.save', 'attendance', null, null, { saved, changed: changes.length, changes });
     }
   });
   return { saved, skipped, rejected };
@@ -87,13 +97,14 @@ export function attendanceRoutes() {
     const q = z.object({ stream_id: uuid, date: z.preprocess(emptyToUndef, dateStr.optional()) }).parse(req.query);
     const { stream } = await assertStreamAccess(req, q.stream_id);
     const date = q.date ?? todayStr();
+    const editNote = dateError(req.user!.role, date) ?? (await endedTermError(req.user!.school_id, req.user!.role, date));
     const pupils = (await pool.query(
       `SELECT p.id, p.admission_no, p.first_name, p.last_name, p.sex, a.status FROM pupils p
        LEFT JOIN attendance a ON a.pupil_id=p.id AND a.date=$2
        WHERE p.stream_id=$1 AND p.status='active' ORDER BY p.last_name, p.first_name`, [stream.id, date])).rows;
     res.json({
       stream: { id: stream.id, name: stream.name, class_name: stream.class_name, campus_name: stream.campus_name },
-      date, today: todayStr(), can_edit: !dateError(req.user!.role, date), edit_note: dateError(req.user!.role, date),
+      date, today: todayStr(), can_edit: !editNote, edit_note: editNote,
       taken: pupils.some((p) => p.status), pupils,
     });
   });
@@ -156,7 +167,8 @@ export function attendanceRoutes() {
   /** One pupil's attendance for a term (shown on the profile). */
   r.get('/pupils/:id/attendance', async (req, res) => {
     const pupil = await loadPupil(req, uuid.parse(req.params.id));
-    const term = await loadTerm(req.user!.school_id, typeof req.query.term_id === 'string' ? req.query.term_id : null);
+    const q = z.object({ term_id: z.preprocess(emptyToUndef, uuid.optional()) }).parse(req.query);
+    const term = await loadTerm(req.user!.school_id, q.term_id);
     const c = (await attendanceCounts(pool, [pupil.id], term.start_date, term.end_date)).get(pupil.id) ?? { present: 0, late: 0, absent: 0, excused: 0, percent: null };
     const missed = (await pool.query(
       `SELECT date, status FROM attendance WHERE pupil_id=$1 AND date BETWEEN $2 AND $3 AND status <> 'present' ORDER BY date DESC LIMIT 15`, [pupil.id, term.start_date, term.end_date])).rows;

@@ -36,7 +36,7 @@ export default function ReportCards() {
         <article className="report-card" key={p.pupil_id}>
           {p.override && <div className="no-print banner info">Override: fees outstanding {mk(p.held_amount)}. Shown to you as head teacher or owner.</div>}
           <header className="rc-head">
-            {c.header.logo_url && <img src={c.header.logo_url} alt="" className="rc-logo" />}
+            {/^(\/(?![\/\\])|data:image\/)/.test(c.header.logo_url) && <img src={c.header.logo_url} alt="" className="rc-logo" />}
             <div>
               <h1>{c.header.school_name || school.name}</h1>
               {(c.header.motto || school.motto) && <div className="rc-motto">{c.header.motto || school.motto}</div>}

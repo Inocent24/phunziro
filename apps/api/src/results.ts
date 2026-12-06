@@ -5,14 +5,18 @@ import { HttpError } from './util';
 type Db = Pool | PoolClient;
 const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
 
-/** Term result per pupil and subject (percent, 1 decimal), from that term's marks wherever the pupil was taught. Nothing is stored. */
-export async function termSubjectResults(db: Db, schoolId: string, termId: string, pupilIds: string[]) {
+/**
+ * Term result per pupil and subject (percent, 1 decimal). Nothing is stored. With a streamId only the marks of tests set for that stream
+ * count (a mark belongs to the stream of its assessment), so a pupil who moved mid-term never mixes two classes on one sheet.
+ * Without a streamId (a pupil's own history) marks from every stream count.
+ */
+export async function termSubjectResults(db: Db, schoolId: string, termId: string, pupilIds: string[], streamId: string | null = null) {
   const out = new Map<string, Map<string, number>>();
   if (!pupilIds.length) return out;
   const rows = (await db.query(
     `SELECT m.pupil_id, ss.subject_id, m.score::float AS score, a.max_mark::float AS max, a.weight::float AS weight
      FROM marks m JOIN assessments a ON a.id=m.assessment_id JOIN stream_subjects ss ON ss.id=a.stream_subject_id
-     WHERE a.term_id=$1 AND a.school_id=$2 AND m.pupil_id = ANY($3::uuid[])`, [termId, schoolId, pupilIds])).rows;
+     WHERE a.term_id=$1 AND a.school_id=$2 AND m.pupil_id = ANY($3::uuid[]) AND ($4::uuid IS NULL OR ss.stream_id=$4)`, [termId, schoolId, pupilIds, streamId])).rows;
   const groups = new Map<string, { score: number | null; max: number; weight: number }[]>();
   for (const r of rows) {
     const k = `${r.pupil_id}|${r.subject_id}`;
@@ -88,8 +92,8 @@ export async function buildSheet(db: Db, schoolId: string, streamId: string, ter
        AND (p.status='active' OR EXISTS (SELECT 1 FROM marks m JOIN assessments a ON a.id=m.assessment_id WHERE m.pupil_id=p.id AND a.term_id=$5 AND m.score IS NOT NULL))
      ORDER BY p.last_name, p.first_name`, [schoolId, streamId, term.start_date, term.end_date, termId])).rows;
   const ids = pupils.map((p) => p.id);
-  const results = await termSubjectResults(db, schoolId, termId, ids);
-  const prevResults = prev ? await termSubjectResults(db, schoolId, prev.id, ids) : new Map<string, Map<string, number>>();
+  const results = await termSubjectResults(db, schoolId, termId, ids, streamId);
+  const prevResults = prev ? await termSubjectResults(db, schoolId, prev.id, ids, streamId) : new Map<string, Map<string, number>>();
   const att = await attendanceCounts(db, ids, term.start_date, term.end_date);
 
   const subjectRows = (await db.query(

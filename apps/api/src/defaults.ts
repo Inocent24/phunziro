@@ -16,12 +16,16 @@ export const DEFAULT_SCHEMES = [
     [90, 'A*', null, 'Outstanding'], [80, 'A', null, 'Excellent'], [70, 'B', null, 'Good'], [60, 'C', null, 'Satisfactory'], [50, 'D', null, 'Pass'], [40, 'E', null, 'Weak'], [0, 'U', null, 'Ungraded']] },
 ] as const;
 
+/** A logo may only come from this site or be embedded: a link to another site would tell it who opens every report card. */
+export const isSafeLogo = (v: string) =>
+  v === '' || (/^\/(?![\/\\])[^\s\\]*$/.test(v) && !v.includes('..')) || /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
+
 export const templateConfig = z.object({
   header: z.object({
     school_name: z.string().trim().max(120).default(''),
     motto: z.string().trim().max(160).default(''),
     address: z.string().trim().max(200).default(''),
-    logo_url: z.string().trim().max(300).default(''),
+    logo_url: z.string().trim().max(300).default('').refine(isSafeLogo, 'The logo must be a file on this site (starting with /) or an uploaded image (data:image/...); other web addresses are not allowed'),
     title: z.string().trim().max(80).default('Report card'),
   }),
   columns: z.object({ marks: z.boolean(), grade: z.boolean(), points: z.boolean(), subject_position: z.boolean(), teacher: z.boolean(), remark: z.boolean() }),

@@ -168,7 +168,7 @@ export function TemplatesTab() {
         <Field label="School name (empty = the school's name)"><input value={c.header.school_name} onChange={(e) => set('header', 'school_name', e.target.value)} /></Field>
         <Field label="Motto (empty = the school's motto)"><input value={c.header.motto} onChange={(e) => set('header', 'motto', e.target.value)} /></Field>
         <Field label="Address"><input value={c.header.address} onChange={(e) => set('header', 'address', e.target.value)} /></Field>
-        <Field label="Logo web address (optional)"><input value={c.header.logo_url} placeholder="https://..." onChange={(e) => set('header', 'logo_url', e.target.value)} /></Field>
+        <Field label="Logo (optional: a file on this site such as /logo.png)"><input value={c.header.logo_url} placeholder="/logo.png" onChange={(e) => set('header', 'logo_url', e.target.value)} /></Field>
         <Field label="Heading"><input value={c.header.title} onChange={(e) => set('header', 'title', e.target.value)} /></Field>
       </div>
       <div className="card stack">

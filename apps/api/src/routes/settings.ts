@@ -4,7 +4,7 @@ import { pool } from '../db';
 import { audit } from '../audit';
 import { assertCampus, campusScope, requireRole } from '../auth';
 import { HttpError } from '../util';
-import { dateStr, optText, tx, uuid } from '../http';
+import { dateStr, emptyToUndef, optText, tx, uuid } from '../http';
 
 const owner = requireRole('owner');
 
@@ -167,7 +167,8 @@ export function settingsRoutes() {
 
   // ---- streams (per campus) ----
   r.get('/streams', async (req, res) => {
-    const scope = campusScope(req, typeof req.query.campus_id === 'string' ? req.query.campus_id : null);
+    const q = z.object({ campus_id: z.preprocess(emptyToUndef, uuid.optional()) }).parse(req.query);
+    const scope = campusScope(req, q.campus_id ?? null);
     const rows = (await pool.query(
       `SELECT s.id, s.name, s.campus_id, s.class_id, c.name AS class_name, cp.name AS campus_name,
          (SELECT COUNT(*)::int FROM pupils p WHERE p.stream_id=s.id AND p.status='active') AS active_pupils

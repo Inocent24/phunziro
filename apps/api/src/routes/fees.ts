@@ -127,7 +127,8 @@ export function feeRoutes() {
   r.get('/pupils/:id/optional-items', ...finance, async (req, res) => {
     const id = uuid.parse(req.params.id);
     const pupil = await loadPupil(req, id);
-    const termId = await termIdFrom(req, typeof req.query.term_id === 'string' ? req.query.term_id : null);
+    const q = z.object({ term_id: z.preprocess(emptyToUndef, uuid.optional()) }).parse(req.query);
+    const termId = await termIdFrom(req, q.term_id);
     const rows = (await pool.query(
       `SELECT f.id, f.name, f.amount, EXISTS (SELECT 1 FROM pupil_fee_items x WHERE x.fee_item_id=f.id AND x.pupil_id=$1) AS taken
        FROM fee_items f WHERE f.term_id=$2 AND f.class_id=$3 AND f.optional AND (f.campus_id IS NULL OR f.campus_id=$4) ORDER BY f.name`, [id, termId, pupil.class_id, pupil.campus_id])).rows;
@@ -223,7 +224,7 @@ export function feeRoutes() {
       `SELECT p.id, p.amount, p.method, p.reference, p.paid_on, p.receipt_no, p.voided_at, p.void_reason, p.pupil_id,
          pu.first_name, pu.last_name, pu.admission_no, cp.name AS campus_name
        FROM payments p JOIN pupils pu ON pu.id=p.pupil_id JOIN campuses cp ON cp.id=p.campus_id
-       WHERE p.school_id=$1 AND ($2::uuid IS NULL OR p.campus_id=$2) AND ($3::date IS NULL OR p.paid_on=$3)
+       WHERE p.school_id=$1 AND ($2::uuid IS NULL OR p.campus_id=$2 OR pu.campus_id=$2) AND ($3::date IS NULL OR p.paid_on=$3)
          AND ($4::text IS NULL OR p.method=$4) AND ($5::uuid IS NULL OR p.term_id=$5)
        ORDER BY p.paid_on DESC, p.created_at DESC LIMIT ${q.limit}`,
       [req.user!.school_id, scope, q.date ?? null, q.method ?? null, q.term_id ?? null])).rows;
@@ -233,7 +234,8 @@ export function feeRoutes() {
     const id = uuid.parse(req.params.id);
     const p = (await pool.query(
       `SELECT p.*, u.full_name AS recorded_by_name, cp.name AS campus_name FROM payments p LEFT JOIN users u ON u.id=p.recorded_by
-       JOIN campuses cp ON cp.id=p.campus_id WHERE p.id=$1 AND p.school_id=$2 AND ($3::uuid IS NULL OR p.campus_id=$3)`,
+       JOIN campuses cp ON cp.id=p.campus_id WHERE p.id=$1 AND p.school_id=$2
+       AND ($3::uuid IS NULL OR p.campus_id=$3 OR p.pupil_id IN (SELECT id FROM pupils WHERE campus_id=$3))`,
       [id, req.user!.school_id, campusScope(req)])).rows[0];
     if (!p) throw new HttpError(404, 'Payment not found');
     const pupil = await loadPupil(req, p.pupil_id);
@@ -267,7 +269,8 @@ export function feeRoutes() {
     res.json({ defaulters: rows, total_owed: rows.reduce((s, x) => s + x.balance, 0) });
   });
   r.get('/reports/collections', ...finance, async (req, res) => {
-    const scope = campusScope(req, typeof req.query.campus_id === 'string' ? req.query.campus_id : null);
+    const q = z.object({ campus_id: z.preprocess(emptyToUndef, uuid.optional()) }).parse(req.query);
+    const scope = campusScope(req, q.campus_id ?? null);
     const termId = await currentTermId(req.user!.school_id);
     const today = todayStr();
     res.json({

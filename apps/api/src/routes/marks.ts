@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { pool } from '../db';
 import { audit } from '../audit';
 import { campusScope, requireModule } from '../auth';
-import { HttpError } from '../util';
+import { HttpError, todayStr } from '../util';
 import { emptyToUndef, tx, uuid } from '../http';
 import { gradeFor, round1, subjectPercent } from '../grading';
 import { schemeFor } from '../results';
@@ -13,8 +13,12 @@ import { capTs } from './attendance';
 const clientTs = z.string().datetime({ offset: true });
 const MAX_BATCH = 1000;
 const score = z.number().finite().nullable();
-const row = z.object({ client_uuid: uuid, assessment_id: uuid, pupil_id: uuid, score, client_ts: clientTs });
+const row = z.object({ client_uuid: uuid, assessment_id: uuid, pupil_id: uuid, score, client_ts: clientTs, user_id: uuid.optional(), school_id: uuid.optional() });
 const decimals2 = (n: number) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
+
+/** Marks of a term that has ended are read-only for teachers. Head and owner can still correct them; the change is audited. */
+const termLocked = (role: string, termEnd: string) => role === 'teacher' && termEnd < todayStr();
+const termLockedMsg = (n: number) => `Term ${n} has ended, so its marks are locked. Ask the head teacher to correct them.`;
 
 type Rejected = { client_uuid: string; error: string; status: number };
 
@@ -23,11 +27,11 @@ export async function applyMarks(req: Request, rows: z.infer<typeof row>[], stri
   const u = req.user!;
   const aIds = [...new Set(rows.map((r) => r.assessment_id))];
   const scope = campusScope(req);
-  const assessments = new Map<string, { id: string; max_mark: number; stream_id: string; teacher_id: string | null; class_teacher_id: string | null }>();
+  const assessments = new Map<string, { id: string; max_mark: number; stream_id: string; teacher_id: string | null; class_teacher_id: string | null; term_number: number; term_end: string }>();
   if (aIds.length) {
     for (const a of (await pool.query(
-      `SELECT a.id, a.max_mark::float AS max_mark, ss.stream_id, ss.teacher_id, s.class_teacher_id FROM assessments a
-       JOIN stream_subjects ss ON ss.id=a.stream_subject_id JOIN streams s ON s.id=ss.stream_id
+      `SELECT a.id, a.max_mark::float AS max_mark, ss.stream_id, ss.teacher_id, s.class_teacher_id, t.number AS term_number, t.end_date AS term_end FROM assessments a
+       JOIN stream_subjects ss ON ss.id=a.stream_subject_id JOIN streams s ON s.id=ss.stream_id JOIN terms t ON t.id=a.term_id
        WHERE a.id = ANY($1::uuid[]) AND a.school_id=$2 AND ($3::uuid IS NULL OR s.campus_id=$3)`, [aIds, u.school_id, scope])).rows) assessments.set(a.id, a);
   }
   const pIds = [...new Set(rows.map((r) => r.pupil_id))];
@@ -37,9 +41,11 @@ export async function applyMarks(req: Request, rows: z.infer<typeof row>[], stri
   const rejected: Rejected[] = [];
   const good: z.infer<typeof row>[] = [];
   for (const r of rows) {
+    if ((r.user_id && r.user_id !== u.id) || (r.school_id && r.school_id !== u.school_id)) { rejected.push({ client_uuid: r.client_uuid, error: 'This was saved on the phone by another user, so it was not sent', status: 403 }); continue; }
     const a = assessments.get(r.assessment_id);
     if (!a) { rejected.push({ client_uuid: r.client_uuid, error: 'Test not found', status: 404 }); continue; }
     if (!canWriteSubject(req, a)) { rejected.push({ client_uuid: r.client_uuid, error: 'Only the subject teacher or the head teacher can enter these marks', status: 403 }); continue; }
+    if (termLocked(u.role, a.term_end)) { rejected.push({ client_uuid: r.client_uuid, error: termLockedMsg(a.term_number), status: 403 }); continue; }
     if (pupilStream.get(r.pupil_id) !== a.stream_id) { rejected.push({ client_uuid: r.client_uuid, error: 'That pupil is not in this class', status: 400 }); continue; }
     if (r.score !== null && (r.score < 0 || r.score > a.max_mark || !decimals2(r.score))) {
       rejected.push({ client_uuid: r.client_uuid, error: `A mark must be between 0 and ${a.max_mark} (up to 2 decimals)`, status: 400 }); continue;
@@ -62,7 +68,7 @@ export async function applyMarks(req: Request, rows: z.infer<typeof row>[], stri
         if (!before || before.score !== r.score) changes.push({ assessment_id: r.assessment_id, pupil_id: r.pupil_id, before: before ? before.score : undefined, after: r.score });
       } else skipped++;
     }
-    if (changes.length) await audit(c, u.school_id, u.id, 'marks.save', 'marks', null, null, { saved, changed: changes.length, changes: changes.slice(0, 300) });
+    if (changes.length) await audit(c, u.school_id, u.id, 'marks.save', 'marks', null, null, { saved, changed: changes.length, changes });
   });
   return { saved, skipped, rejected };
 }
@@ -75,7 +81,8 @@ export function marksRoutes() {
   r.get('/stream-subjects/:id/grid', async (req, res) => {
     const ss = await loadStreamSubject(req, uuid.parse(req.params.id));
     if (!canReadSubject(req, ss)) throw new HttpError(403, 'You do not teach this subject');
-    const term = await loadTerm(req.user!.school_id, typeof req.query.term_id === 'string' ? req.query.term_id : null);
+    const qt = z.object({ term_id: z.preprocess(emptyToUndef, uuid.optional()) }).parse(req.query);
+    const term = await loadTerm(req.user!.school_id, qt.term_id);
     const assessments = (await pool.query(
       `SELECT id, name, kind, max_mark::float AS max_mark, weight::float AS weight FROM assessments WHERE stream_subject_id=$1 AND term_id=$2 ORDER BY created_at, name`, [ss.id, term.id])).rows;
     const pupils = (await pool.query(
@@ -87,7 +94,8 @@ export function marksRoutes() {
     const by = new Map(marks.map((m) => [`${m.assessment_id}|${m.pupil_id}`, m.score as number | null]));
     res.json({
       stream_subject: { id: ss.id, stream_id: ss.stream_id, subject_name: ss.subject_name, class_name: ss.class_name, stream_name: ss.stream_name, teacher_name: ss.teacher_name },
-      term: { id: term.id, number: term.number, year_name: term.year_name }, can_edit: canWriteSubject(req, ss), assessments,
+      term: { id: term.id, number: term.number, year_name: term.year_name }, can_edit: canWriteSubject(req, ss) && !termLocked(req.user!.role, term.end_date),
+      locked_note: termLocked(req.user!.role, term.end_date) ? termLockedMsg(term.number) : null, assessments,
       pupils: pupils.map((p) => {
         const scores: Record<string, number | null> = {};
         for (const a of assessments) scores[a.id] = by.get(`${a.id}|${p.id}`) ?? null;
@@ -107,6 +115,7 @@ export function marksRoutes() {
     if (!canWriteSubject(req, ss)) throw new HttpError(403, 'Only the subject teacher or the head teacher can add tests');
     const b = assessBody.extend({ term_id: z.preprocess(emptyToUndef, uuid.optional()) }).parse(req.body);
     const term = await loadTerm(req.user!.school_id, b.term_id);
+    if (termLocked(req.user!.role, term.end_date)) throw new HttpError(403, termLockedMsg(term.number));
     let row;
     try {
       row = (await pool.query(
@@ -122,10 +131,12 @@ export function marksRoutes() {
   });
   r.patch('/assessments/:id', async (req, res) => {
     const id = uuid.parse(req.params.id);
-    const cur = (await pool.query(`SELECT id, stream_subject_id, name, kind, max_mark::float AS max_mark, weight::float AS weight FROM assessments WHERE id=$1 AND school_id=$2`, [id, req.user!.school_id])).rows[0];
+    const cur = (await pool.query(`SELECT a.id, a.stream_subject_id, a.name, a.kind, a.max_mark::float AS max_mark, a.weight::float AS weight, t.number AS term_number, t.end_date AS term_end
+      FROM assessments a JOIN terms t ON t.id=a.term_id WHERE a.id=$1 AND a.school_id=$2`, [id, req.user!.school_id])).rows[0];
     if (!cur) throw new HttpError(404, 'Test not found');
     const ss = await loadStreamSubject(req, cur.stream_subject_id);
     if (!canWriteSubject(req, ss)) throw new HttpError(403, 'Only the subject teacher or the head teacher can change tests');
+    if (termLocked(req.user!.role, cur.term_end)) throw new HttpError(403, termLockedMsg(cur.term_number));
     const m = { ...cur, ...assessBody.partial().parse(req.body) };
     const over = (await pool.query('SELECT COUNT(*)::int AS n FROM marks WHERE assessment_id=$1 AND score > $2', [id, m.max_mark])).rows[0].n;
     if (over) throw new HttpError(409, `${over} mark(s) are higher than ${m.max_mark}. Correct them first.`);

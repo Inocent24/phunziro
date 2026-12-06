@@ -4,7 +4,7 @@ import { pool } from '../db';
 import { audit } from '../audit';
 import { assertCampus, requireRole } from '../auth';
 import { HttpError } from '../util';
-import { optText, tx, uuid } from '../http';
+import { emptyToUndef, optText, tx, uuid } from '../http';
 import { currentTerm, loadStream, visibleStreamIds } from '../teaching';
 
 /** Subjects, who teaches what in each stream, and "My classes". */
@@ -92,7 +92,8 @@ export function teachingRoutes() {
 
   /** Teachers on this campus who can be given classes. */
   r.get('/teachers', admins, async (req, res) => {
-    const scope = req.user!.role === 'owner' ? (typeof req.query.campus_id === 'string' ? req.query.campus_id : null) : req.user!.campus_id;
+    const q = z.object({ campus_id: z.preprocess(emptyToUndef, uuid.optional()) }).parse(req.query);
+    const scope = req.user!.role === 'owner' ? (q.campus_id ?? null) : req.user!.campus_id;
     res.json({ teachers: (await pool.query(
       `SELECT u.id, u.full_name, u.campus_id, c.name AS campus_name FROM users u JOIN campuses c ON c.id=u.campus_id
        WHERE u.school_id=$1 AND u.is_active AND u.role IN ('teacher','head') AND ($2::uuid IS NULL OR u.campus_id=$2) ORDER BY c.name, u.full_name`, [req.user!.school_id, scope])).rows });
