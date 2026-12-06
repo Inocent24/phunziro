@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, uuid } from '../api';
 import { Banner, Field, useAction } from '../ui';
+import { useConnection } from '../offline';
 import { METHODS, methodLabel, mk, todayLocal } from '../format';
 
 /** Record one payment. A fresh request id per form means a double tap never records the money twice. */
@@ -13,6 +14,7 @@ export default function PayForm({ pupilId, reference, onDone }: { pupilId: strin
   const [clientId, setClientId] = useState(uuid());
   const [saved, setSaved] = useState<any>(null);
   const { busy, error, run } = useAction();
+  const online = useConnection();
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const n = Number(amount.replace(/,/g, ''));
@@ -30,7 +32,8 @@ export default function PayForm({ pupilId, reference, onDone }: { pupilId: strin
         <Field label="Date paid"><input type="date" required max={todayLocal()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} /></Field>
       </div>
       <p className="muted small">Parents pay with the admission number <strong>{reference}</strong> as the reference on Airtel Money or TNM Mpamba.</p>
-      <button className="btn" disabled={busy}>{busy ? 'Saving...' : 'Record payment'}</button>
+      <button className="btn" disabled={busy || !online} aria-describedby={online ? undefined : 'pay-offline'}>{busy ? 'Saving…' : online ? 'Record payment' : 'Needs a connection'}</button>
+      {!online && <p id="pay-offline" className="muted small">Payments cannot be saved on the phone. Connect to the internet, then record this payment.</p>}
     </form>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
-import { Banner, Field, Loading, Tabs, useAction, useLoad } from '../ui';
+import { Banner, Field, Loading, Tabs, useAction, useLoad, useTab } from '../ui';
 import { fmtDate, plural } from '../format';
 import { GradingTab, PromotionTab, SubjectsTab, TemplatesTab } from './SettingsMore';
 
@@ -10,11 +10,11 @@ type Tab = 'school' | 'modules' | 'campuses' | 'terms' | 'classes' | 'subjects' 
 export default function Settings() {
   const { user, labels } = useAuth();
   const isOwner = user!.role === 'owner';
-  const [tab, setTab] = useState<Tab>(isOwner ? 'school' : 'classes');
   const tabs: [Tab, string][] = isOwner
     ? [['school', 'School'], ['modules', 'Modules'], ['campuses', 'Campuses'], ['terms', `${plural(labels.term)}`], ['classes', `${plural(labels.class)} and streams`],
       ['subjects', 'Subjects and teachers'], ['grading', 'Grading'], ['cards', 'Report cards'], ['promotion', 'Year-end promotion']]
     : [['classes', `${plural(labels.class)} and streams`], ['subjects', 'Subjects and teachers'], ['promotion', 'Year-end promotion']];
+  const [tab, setTab] = useTab<Tab>(tabs.map((t) => t[0]), tabs[0][0]);
   return (
     <div>
       <h1>Settings</h1>
@@ -168,13 +168,13 @@ function ClassesTab({ isOwner }: { isOwner: boolean }) {
         ))}
       </div>
       <div className="card form">
-        <Field label="Campus"><select value={s.campus_id} onChange={(e) => setS({ ...s, campus_id: e.target.value })}><option value="">Choose...</option>{campuses.data?.campuses.map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
-        <Field label="Class"><select value={s.class_id} onChange={(e) => setS({ ...s, class_id: e.target.value })}><option value="">Choose...</option>{classes.data?.classes.map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+        <Field label="Campus"><select value={s.campus_id} onChange={(e) => setS({ ...s, campus_id: e.target.value })}><option value="">Choose…</option>{campuses.data?.campuses.map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+        <Field label="Class"><select value={s.class_id} onChange={(e) => setS({ ...s, class_id: e.target.value })}><option value="">Choose…</option>{classes.data?.classes.map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
         <Field label="New stream name"><input value={s.name} placeholder="A" onChange={(e) => setS({ ...s, name: e.target.value })} /></Field>
         <button className="btn" disabled={busy || !s.campus_id || !s.class_id || !s.name.trim()} onClick={addStream}>Add stream</button>
       </div>
       {isOwner && <div className="card form">
-        <Field label="New class name"><input value={c.name} placeholder="Form 5, Standard 1..." onChange={(e) => setC({ ...c, name: e.target.value })} /></Field>
+        <Field label="New class name"><input value={c.name} placeholder="Form 5, Standard 1…" onChange={(e) => setC({ ...c, name: e.target.value })} /></Field>
         <Field label="Level"><select value={c.level} onChange={(e) => setC({ ...c, level: e.target.value })}><option value="primary">Primary</option><option value="secondary">Secondary</option></select></Field>
         <button className="btn" disabled={busy || !c.name.trim()} onClick={addClass}>Add class</button>
       </div>}

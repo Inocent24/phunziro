@@ -7,3 +7,4 @@ export const StaffIcon = () => <svg {...p}><rect x="4" y="3" width="16" height="
 export const AttendanceIcon = () => <svg {...p}><rect x="4" y="4" width="16" height="17" rx="2" /><path d="M8 3v3M16 3v3M8 12l2.5 2.5L16 9" /></svg>;
 export const MarksIcon = () => <svg {...p}><path d="M5 4h11l3 3v13H5z" /><path d="M8 11h8M8 15h5" /></svg>;
 export const ResultsIcon = () => <svg {...p}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>;
+export const MoreIcon = () => <svg {...p}><circle cx="5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="19" cy="12" r="1.2" /></svg>;
