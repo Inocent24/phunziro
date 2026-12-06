@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { PoolClient } from 'pg';
-import { ensureDefaults } from './defaults';
+import { DEFAULT_SCHEMES, DEFAULT_TEMPLATES, ensureDefaults } from './defaults';
 import { addDays, todayStr } from './util';
 
 // DEMO DATA ONLY: every name and number here is invented. Additive and safe to run again (it skips when the school already has subjects).
@@ -29,6 +29,13 @@ export async function seedPhase2(c: PoolClient, schoolId: string, log: (m: strin
   const subj: string[] = [];
   for (const [i, [name, code]] of SUBJECTS.entries()) {
     subj.push((await c.query(`INSERT INTO subjects(school_id, name, code, level, sort_order) VALUES ($1,$2,$3,'secondary',$4) RETURNING id`, [sid, name, code, i + 1])).rows[0].id);
+  }
+  // The seed's own classes: Forms 1-2 junior scheme and template, Forms 3-4 senior (a school with other classes chooses its own in Settings)
+  for (const [cls, key] of [['Form 1', 'jce'], ['Form 2', 'jce'], ['Form 3', 'msce'], ['Form 4', 'msce']] as const) {
+    const sch = DEFAULT_SCHEMES.find((x) => x.key === key)!.name, tpl = DEFAULT_TEMPLATES.find((x) => x.key === key)!.name;
+    await c.query(
+      `UPDATE classes SET grading_scheme_id=(SELECT id FROM grading_schemes WHERE school_id=$1 AND name=$3), report_template_id=(SELECT id FROM report_templates WHERE school_id=$1 AND name=$4)
+       WHERE school_id=$1 AND name=$2`, [sid, cls, sch, tpl]);
   }
   // English is compulsory in the best six for the senior scheme (check this with the school)
   await c.query(`UPDATE grading_schemes SET compulsory_subject_id=$2 WHERE school_id=$1 AND ranking_method='best_six_points'`, [sid, subj[0]]);

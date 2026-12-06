@@ -12,6 +12,8 @@ export const DEFAULT_SCHEMES = [
   { key: 'msce', name: 'Senior secondary (MSCE, Forms 3-4)', ranking_method: 'best_six_points', bands: [
     [75, '1', 1, 'Distinction'], [70, '2', 2, 'Distinction'], [65, '3', 3, 'Credit'], [60, '4', 4, 'Credit'], [55, '5', 5, 'Credit'],
     [50, '6', 6, 'Credit'], [45, '7', 7, 'Pass'], [40, '8', 8, 'Pass'], [0, '9', 9, 'Fail']] },
+  { key: 'letters', name: 'Letter grades (IGCSE / A-level style)', ranking_method: 'average_percent', bands: [
+    [90, 'A*', null, 'Outstanding'], [80, 'A', null, 'Excellent'], [70, 'B', null, 'Good'], [60, 'C', null, 'Satisfactory'], [50, 'D', null, 'Pass'], [40, 'E', null, 'Weak'], [0, 'U', null, 'Ungraded']] },
 ] as const;
 
 export const templateConfig = z.object({
@@ -54,7 +56,9 @@ export const DEFAULT_TEMPLATES: { key: string; name: string; config: TemplateCon
 /** Adds the starting grading schemes and report templates when the school has none, and fills in classes that have no choice yet. Safe to run again. */
 export async function ensureDefaults(db: Db, schoolId: string) {
   const schemes = new Map<string, string>();
-  const hadSchemes = (await db.query('SELECT 1 FROM grading_schemes WHERE school_id=$1 LIMIT 1', [schoolId])).rowCount;
+  // The starting schemes are added when missing, unless the school already made its own (a scheme with a name that is not one of ours).
+  const ownNames = DEFAULT_SCHEMES.map((x) => x.name);
+  const hadSchemes = (await db.query('SELECT 1 FROM grading_schemes WHERE school_id=$1 AND NOT (name = ANY($2::text[])) LIMIT 1', [schoolId, ownNames])).rowCount;
   for (const s of DEFAULT_SCHEMES) {
     const ex = (await db.query('SELECT id FROM grading_schemes WHERE school_id=$1 AND name=$2', [schoolId, s.name])).rows[0];
     if (ex) { schemes.set(s.key, ex.id); continue; }
@@ -73,12 +77,10 @@ export async function ensureDefaults(db: Db, schoolId: string) {
     if (hadTemplates) continue;
     templates.set(t.key, (await db.query('INSERT INTO report_templates(school_id, name, config) VALUES ($1,$2,$3) RETURNING id', [schoolId, t.name, JSON.stringify(t.config)])).rows[0].id);
   }
-  // Classes without a choice: primary classes get Primary; "Form 1/2" the junior scheme; "Form 3/4" the senior one.
-  const classes = (await db.query('SELECT id, name, level FROM classes WHERE school_id=$1 AND (grading_scheme_id IS NULL OR report_template_id IS NULL)', [schoolId])).rows;
-  for (const c of classes) {
-    const digit = Number(/(\d+)/.exec(c.name)?.[1] ?? 0);
-    const key = c.level === 'primary' ? 'primary' : digit >= 3 ? 'msce' : 'jce';
-    await db.query('UPDATE classes SET grading_scheme_id = COALESCE(grading_scheme_id, $2), report_template_id = COALESCE(report_template_id, $3) WHERE id=$1',
-      [c.id, schemes.get(key) ?? null, templates.get(key) ?? null]);
-  }
+  // Classes are school-defined, so nothing here depends on a class name or on how many classes there are.
+  // Only primary-level classes get a starting choice. Secondary classes are chosen by the owner in Settings (the demo seed does it for its own classes).
+  await db.query(
+    `UPDATE classes SET grading_scheme_id = COALESCE(grading_scheme_id, $2), report_template_id = COALESCE(report_template_id, $3)
+     WHERE school_id=$1 AND level='primary' AND (grading_scheme_id IS NULL OR report_template_id IS NULL)`,
+    [schoolId, schemes.get('primary') ?? null, templates.get('primary') ?? null]);
 }

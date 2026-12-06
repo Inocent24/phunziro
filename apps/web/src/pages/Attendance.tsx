@@ -131,9 +131,8 @@ function Register({ streamId, date }: { streamId: string; date: string }) {
         ))}
       </ul>
       {data.pupils.length === 0 && <Empty>No active pupils in this class.</Empty>}
-      <Banner kind={msg?.kind}>{msg?.text}</Banner>
       {outbox.pending > 0 && <p className="small"><span className="badge warn">Saved on this phone, waiting to sync ({outbox.pending})</span> <button className="btn small secondary" onClick={() => syncOutbox()}>Sync now</button></p>}
-      {canEdit && data.pupils.length > 0 && <div className="sticky-save"><button className="btn" disabled={busy || !dirty && data.taken} onClick={save}>{busy ? 'Saving...' : data.taken ? 'Save changes' : 'Save register'}</button></div>}
+      {canEdit && data.pupils.length > 0 && <div className="sticky-save"><Banner kind={msg?.kind}>{msg?.text}</Banner><button className="btn" disabled={busy || !dirty && data.taken} onClick={save}>{busy ? 'Saving...' : data.taken ? 'Save changes' : 'Save register'}</button></div>}
     </div>
   );
 }

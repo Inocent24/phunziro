@@ -22,6 +22,8 @@ export async function world2() {
   const sMat = await ss(w.streams.c1f1, maths, teacherB);
   await pool.query('UPDATE streams SET class_teacher_id=$2 WHERE id=$1', [w.streams.c1f1, w.users.teacher1]);
   await ensureDefaults(pool, w.sid);
+  // classes are school-defined, so the test school chooses its own scheme and template
+  await pool.query(`UPDATE classes SET grading_scheme_id=(SELECT id FROM grading_schemes WHERE school_id=$1 AND name LIKE 'Junior%'), report_template_id=(SELECT id FROM report_templates WHERE school_id=$1 AND name='Junior secondary') WHERE school_id=$1`, [w.sid]);
   const cara = (await pool.query(`INSERT INTO pupils(school_id, campus_id, admission_no, first_name, last_name, sex, stream_id, admitted_on) VALUES ($1,$2,'1003','Cara','Tester','female',$3,'2026-01-05') RETURNING id`, [w.sid, w.c1, w.streams.c1f1])).rows[0].id as string;
   return { ...w, teacherB, teacherZ, english, maths, sEng, sMat, pupils: { ...w.pupils, c: cara } };
 }

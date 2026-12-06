@@ -31,6 +31,16 @@ describe('grade bands', () => {
   });
 });
 
+describe('letter grades (IGCSE / A-level style)', () => {
+  it('edges: 90 is A*, 89.99 is A, 40 is E, 39.99 is U', () => {
+    expect(gradeFor(bands('letters'), 90)!.grade).toBe('A*');
+    expect(gradeFor(bands('letters'), 89.99)!.grade).toBe('A');
+    expect(gradeFor(bands('letters'), 40)!.grade).toBe('E');
+    expect(gradeFor(bands('letters'), 39.99)!.grade).toBe('U');
+    expect(gradeFor(bands('letters'), 0)!.grade).toBe('U');
+  });
+});
+
 describe('weighted subject result', () => {
   it('weights the tests and the exam', () => {
     // 15/20 (w20) = 75, 20/30 (w20) = 66.67, 60/100 (w60) = 60 -> 15 + 13.33 + 36 = 64.33

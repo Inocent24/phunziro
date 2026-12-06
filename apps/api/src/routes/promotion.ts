@@ -30,14 +30,17 @@ export function promotionRoutes() {
     const campus = await pickCampus(req, q.campus_id);
     const year = await pickYear(req.user!.school_id, q.academic_year_id);
     const streams = (await pool.query(
-      `SELECT s.id, s.name, s.class_id, c.name AS class_name, c.sort_order FROM streams s JOIN classes c ON c.id=s.class_id
-       WHERE s.school_id=$1 AND s.campus_id=$2 ORDER BY c.sort_order, s.name`, [req.user!.school_id, campus])).rows;
+      `SELECT s.id, s.name, s.class_id, c.name AS class_name, c.sort_order, c.level FROM streams s JOIN classes c ON c.id=s.class_id
+       WHERE s.school_id=$1 AND s.campus_id=$2 ORDER BY c.level, c.sort_order, s.name`, [req.user!.school_id, campus])).rows;
     const pupils = (await pool.query(
       `SELECT id, stream_id, admission_no, first_name, last_name FROM pupils WHERE campus_id=$1 AND status='active' ORDER BY last_name, first_name`, [campus])).rows;
-    const orders = [...new Set(streams.map((s) => s.sort_order))].sort((a, b) => a - b);
+    // The next class is the next sort order within the same level; the last class of a level is the highest sort order in that level.
+    // The classes are whatever the school defined (Form 1-4, Form 1-6, Standard 1-6, ...). Classes with no streams here are skipped over.
+    const classRows = (await pool.query('SELECT sort_order, level FROM classes WHERE school_id=$1', [req.user!.school_id])).rows;
     const plan = streams.map((s) => {
-      const nextOrder = orders.find((o) => o > s.sort_order);
-      const target = nextOrder === undefined ? null : streams.find((t) => t.sort_order === nextOrder && t.name === s.name) ?? null;
+      const above = classRows.filter((k) => k.level === s.level && k.sort_order > s.sort_order).map((k) => k.sort_order as number);
+      const nextOrder = above.length ? Math.min(...above) : undefined;
+      const target = nextOrder === undefined ? null : streams.find((t) => t.level === s.level && t.sort_order === nextOrder && t.name === s.name) ?? null;
       return {
         from_stream_id: s.id, class_name: s.class_name, stream_name: s.name,
         is_final: nextOrder === undefined, to_stream_id: target?.id ?? null,

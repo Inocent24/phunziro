@@ -166,10 +166,9 @@ export function MarkGrid() {
               </tbody>
             </table>
           </div>
-          <Banner kind={msg?.kind}>{msg?.text}</Banner>
           {anyBad && <Banner>A mark must be between 0 and the maximum for that test.</Banner>}
           {outbox.pending > 0 && <p className="small"><span className="badge warn">Saved on this phone, waiting to sync ({outbox.pending})</span> <button className="btn small secondary" onClick={() => syncOutbox()}>Sync now</button></p>}
-          {canEdit && <div className="sticky-save"><button className="btn" disabled={busy || anyBad || changedKeys.length === 0} onClick={save}>{busy ? 'Saving...' : `Save marks${changedKeys.length ? ` (${changedKeys.length})` : ''}`}</button></div>}
+          {canEdit && <div className="sticky-save"><Banner kind={msg?.kind}>{msg?.text}</Banner><button className="btn" disabled={busy || anyBad || changedKeys.length === 0} onClick={save}>{busy ? 'Saving...' : `Save marks${changedKeys.length ? ` (${changedKeys.length})` : ''}`}</button></div>}
         </div>
       )}
       {data.assessments.length === 0 && <Banner kind={msg?.kind}>{msg?.text}</Banner>}
