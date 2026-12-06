@@ -8,21 +8,21 @@ import { fmtDate } from '../format';
 /** Bars for the subject means. Plain SVG. Blue bars with the value written on each, and an orange dashed line for the class mean. */
 export function MeansChart({ subjects, classMean }: { subjects: { name: string; mean: number | null }[]; classMean: number | null }) {
   const rows = subjects.filter((s) => s.mean !== null);
-  const rowH = 26, left = 112, right = 40, w = 360, h = rows.length * rowH + 40;
+  const rowH = 26, left = 112, right = 40, w = 360, top = 18, h = rows.length * rowH + top + 22;
   const x = (v: number) => left + ((w - left - right) * v) / 100;
   return (
     <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Subject means, from ${rows.map((r) => `${r.name} ${r.mean}%`).join(', ')}${classMean !== null ? `. Class mean ${classMean}%` : ''}`} className="chart">
-      {[0, 50, 100].map((t) => <g key={t}><line x1={x(t)} x2={x(t)} y1={4} y2={h - 34} stroke="#D1D5DB" strokeWidth={1} /><text x={x(t)} y={h - 20} fontSize={10} textAnchor="middle" fill="#5B6472">{t}</text></g>)}
+      {[0, 50, 100].map((t) => <g key={t}><line x1={x(t)} x2={x(t)} y1={top - 2} y2={h - 22} stroke="#D1D5DB" strokeWidth={1} /><text x={x(t)} y={h - 8} fontSize={10} textAnchor="middle" fill="#5B6472">{t}</text></g>)}
       {rows.map((s, i) => (
-        <g key={s.name} transform={`translate(0 ${6 + i * rowH})`}>
+        <g key={s.name} transform={`translate(0 ${top + 2 + i * rowH})`}>
           <text x={left - 6} y={14} fontSize={11} textAnchor="end" fill="#111827">{s.name.length > 17 ? `${s.name.slice(0, 16)}...` : s.name}</text>
           <rect x={left} y={3} width={Math.max(1, x(s.mean as number) - left)} height={16} rx={3} fill="#1F3A8A" />
-          <text x={x(s.mean as number) + 4} y={15} fontSize={11} fontWeight={700} fill="#111827">{s.mean}</text>
+          <text x={x(s.mean as number) + 4} y={15} fontSize={11} fontWeight={700} fill="#111827" stroke="#fff" strokeWidth={3} paintOrder="stroke">{s.mean}</text>
         </g>
       ))}
       {classMean !== null && <g>
-        <line x1={x(classMean)} x2={x(classMean)} y1={2} y2={h - 34} stroke="#D55E00" strokeWidth={2} strokeDasharray="5 3" />
-        <text x={x(classMean)} y={h - 2} fontSize={10} textAnchor="middle" fontWeight={700} fill="#D55E00">class {classMean}</text>
+        <line x1={x(classMean)} x2={x(classMean)} y1={top - 8} y2={h - 22} stroke="#D55E00" strokeWidth={2} strokeDasharray="5 3" />
+        <text x={x(classMean)} y={top - 11} fontSize={10} textAnchor="middle" fontWeight={700} fill="#D55E00">class {classMean}</text>
       </g>}
     </svg>
   );
@@ -60,6 +60,8 @@ export default function Results() {
 }
 
 function Sheet({ data, reload, labels }: { data: any; reload: () => void; labels: { term: string; class: string } }) {
+  // by position (1 first); pupils without a position go last, by name
+  const pupils = [...data.pupils].sort((a: any, b: any) => Number(a.position === null) - Number(b.position === null) || (a.position ?? 0) - (b.position ?? 0) || a.name.localeCompare(b.name));
   const pointsOn = data.scheme?.ranking_method === 'best_six_points';
   const hasPrev = !!data.prev_term;
   const cardsUrl = `/report-cards?stream_id=${data.stream.id}&term_id=${data.term.id}`;
@@ -94,13 +96,14 @@ function Sheet({ data, reload, labels }: { data: any; reload: () => void; labels
           <p className="muted small">Each subject shows the percentage and grade. Pupils with the same result share a position (1, 2, 2, 4).</p>
           <div className="table-wrap grid-wrap"><table className="results-sheet">
             <thead><tr>
-              <th className="sticky-col">Pupil</th>
+              <th className="sticky-pos num">Pos.</th><th className="sticky-col">Pupil</th>
               {data.subjects.map((s: any) => <th key={s.id} className="num" title={s.name}>{s.code ?? s.name.slice(0, 4)}</th>)}
               <th className="num">Average</th>{pointsOn && <th className="num">Points</th>}<th className="num">Position</th>{hasPrev && <th className="num">Change</th>}
             </tr></thead>
             <tbody>
-              {data.pupils.map((p: any) => (
+              {pupils.map((p: any) => (
                 <tr key={p.id}>
+                  <td className="sticky-pos num"><strong>{p.position ?? '-'}</strong></td>
                   <td className="sticky-col"><Link to={`/pupils/${p.id}`} className="name">{p.name}</Link></td>
                   {data.subjects.map((s: any) => { const r = p.subjects[s.id]; return <td key={s.id} className="num">{r ? <>{r.percent}<span className="muted"> {r.grade ?? ''}</span></> : '-'}</td>; })}
                   <td className="num"><strong>{p.average ?? '-'}</strong></td>
@@ -109,7 +112,7 @@ function Sheet({ data, reload, labels }: { data: any; reload: () => void; labels
                   {hasPrev && <td className={`num ${p.change === null ? '' : p.change >= 0 ? 'paid' : 'owed'}`}>{chg(p.change)}</td>}
                 </tr>
               ))}
-              <tr className="foot"><td className="sticky-col"><strong>Subject mean</strong></td>
+              <tr className="foot"><td className="sticky-pos" /><td className="sticky-col"><strong>Subject mean</strong></td>
                 {data.subjects.map((s: any) => <td key={s.id} className="num"><strong>{s.mean}</strong></td>)}
                 <td className="num"><strong>{data.class_mean ?? ''}</strong></td>{pointsOn && <td />}<td />{hasPrev && <td className="num">{chg(data.class_change)}</td>}</tr>
             </tbody>

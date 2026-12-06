@@ -24,7 +24,7 @@ export function SubjectsTab() {
     const m: typeof rows = {};
     for (const s of subjects.data.subjects) m[s.id] = { on: false, teacher: '', locked: false };
     for (const x of detail.data.subjects) m[x.subject_id] = { on: true, teacher: x.teacher_id ?? '', locked: x.assessments > 0 };
-    setRows(m); setCt(detail.data.class_teacher ?? ''); setOk('');
+    setRows(m); setCt(detail.data.class_teacher ?? '');
   }, [detail.data, subjects.data]);
   const add = () => run(async () => { await api('/subjects', { body: { name: nm.name, code: nm.code, level: 'both' } }); setNm({ name: '', code: '' }); subjects.reload(); });
   const save = () => run(async () => {
