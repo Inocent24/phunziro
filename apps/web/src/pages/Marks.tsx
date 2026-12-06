@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, ApiError, isNetworkError, uuid } from '../api';
 import { useAuth } from '../auth';
 import { plural } from '../format';
-import { Banner, Empty, Field, Loading, useCachedLoad, useLoad } from '../ui';
+import { Banner, Empty, Field, Loading, useCachedLoad, useLoad, useMedia } from '../ui';
 import { outboxAll, outboxPut, syncOutbox, useOutbox } from '../offline';
 
 /** "My classes": the streams and subjects the signed-in person teaches or class-teaches. Teachers land here. */
@@ -54,6 +54,17 @@ const livePercent = (cells: { score: number | null; max: number; weight: number 
   return d ? Math.round((n / d) * 1000) / 10 : null;
 };
 
+/** Why a typed mark is not allowed, or '' when it is fine. */
+const badReason = (a: any, v: string) => {
+  if (v === '') return '';
+  const n = Number(v);
+  if (isNaN(n)) return 'is not a number';
+  if (n < 0) return 'is below 0';
+  if (n > a.max_mark) return `is more than ${a.max_mark}`;
+  if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) return 'has too many decimals (use at most 2)';
+  return '';
+};
+
 export function MarkGrid() {
   const { id } = useParams();
   const { labels } = useAuth();
@@ -62,10 +73,14 @@ export function MarkGrid() {
   const path = `/stream-subjects/${id}/grid${termId ? `?term_id=${termId}` : ''}`;
   const { data, error, loading, fromCache, reload } = useCachedLoad(path);
   const outbox = useOutbox();
+  const narrow = useMedia('(max-width: 599px)');
+  const inputs = useRef<Record<string, HTMLInputElement | null>>({});
   const [vals, setVals] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ kind: 'ok' | 'info' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [pickTerm, setPickTerm] = useState(false);
+  const [ai, setAi] = useState(0);
   const [nt, setNt] = useState({ name: '', kind: 'test', max_mark: '20', weight: '20' });
 
   const orig = useMemo(() => {
@@ -88,9 +103,33 @@ export function MarkGrid() {
   if (error) return <Banner>{error}</Banner>;
   const ss = data.stream_subject;
   const canEdit = data.can_edit;
-  const bad = (a: any, v: string) => v !== '' && (isNaN(Number(v)) || Number(v) < 0 || Number(v) > a.max_mark || Math.abs(Number(v) * 100 - Math.round(Number(v) * 100)) > 1e-6);
+  const A: any[] = data.assessments, P: any[] = data.pupils;
   const changedKeys = Object.keys(vals).filter((k) => vals[k] !== orig[k]);
-  const anyBad = data.assessments.some((a: any) => data.pupils.some((p: any) => bad(a, vals[`${a.id}|${p.id}`] ?? '')));
+  // the first mark that is not allowed, named, so the teacher can jump straight to it
+  let firstBad: { k: string; text: string } | null = null;
+  for (const a of A) { for (const p of P) { const k = `${a.id}|${p.id}`; const r = badReason(a, vals[k] ?? ''); if (r) { firstBad = { k, text: `${p.name}, ${a.name}: ${vals[k]} ${r}.` }; break; } } if (firstBad) break; }
+  const anyBad = !!firstBad;
+  const cur = Math.min(ai, Math.max(0, A.length - 1));
+
+  const goBad = () => { if (!firstBad) return; const [aid] = firstBad.k.split('|'); const idx = A.findIndex((a) => a.id === aid); if (idx >= 0) setAi(idx); setTimeout(() => inputs.current[firstBad!.k]?.focus(), 0); };
+  // Enter moves down the same test to the next pupil (the phone keyboard shows "Next")
+  const onEnter = (e: KeyboardEvent<HTMLInputElement>, a: any, i: number) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const nxt = P[i + 1];
+    if (nxt) inputs.current[`${a.id}|${nxt.id}`]?.focus(); else e.currentTarget.blur();
+  };
+  const cellInput = (p: any, a: any, i: number) => {
+    const k = `${a.id}|${p.id}`, v = vals[k] ?? '', why = badReason(a, v);
+    return (
+      <>
+        <input id={`m-${k}`} ref={(el) => { inputs.current[k] = el; }} className={`mark-in ${why ? 'invalid' : ''} ${v !== orig[k] ? 'changed' : ''}`} inputMode="decimal" enterKeyHint={i === P.length - 1 ? 'done' : 'next'} disabled={!canEdit}
+          aria-label={`${p.name}, ${a.name}, out of ${a.max_mark}`} aria-invalid={why ? true : undefined} aria-describedby={why ? `h-${k}` : undefined}
+          value={v} onChange={(e) => setVals({ ...vals, [k]: numOnly(e.target.value) })} onKeyDown={(e) => onEnter(e, a, i)} />
+        {why && <span id={`h-${k}`} className={narrow ? 'field-hint owed' : 'sr-only'}>{v} {why}</span>}
+      </>
+    );
+  };
 
   const save = async () => {
     setBusy(true); setMsg(null);
@@ -120,58 +159,80 @@ export function MarkGrid() {
     } catch (e) { setMsg({ kind: 'error', text: isNetworkError(e) ? 'Adding a test needs a connection.' : e instanceof ApiError ? e.message : 'Could not add the test' }); } finally { setBusy(false); }
   };
 
+  const saveBar = canEdit && (
+    <div className="sticky-save">
+      {firstBad ? <div className="banner error" role="alert"><button type="button" className="linklike" onClick={goBad}>{firstBad.text} Tap to fix.</button></div> : <Banner kind={msg?.kind}>{msg?.text}</Banner>}
+      <button className="btn" disabled={busy || anyBad || changedKeys.length === 0} onClick={save}>{busy ? 'Saving…' : `Save marks${changedKeys.length ? ` (${changedKeys.length})` : ''}`}</button>
+      {!busy && !anyBad && changedKeys.length === 0 && !msg && <span className="muted small">No changes yet.</span>}
+    </div>
+  );
+
   return (
     <div className="stack">
       <div className="card">
         <div className="row between">
-          <div><h1 style={{ marginBottom: 2 }}>{ss.subject_name}</h1><div className="muted">{ss.class_name} {ss.stream_name} &middot; {labels.term} {data.term.number}, {data.term.year_name}</div></div>
+          <div><h1 style={{ marginBottom: 2 }}>{ss.subject_name}</h1>
+            <div className="muted">{ss.class_name} {ss.stream_name} &middot; {labels.term} {data.term.number}, {data.term.year_name} &middot; <button type="button" className="linklike" aria-expanded={pickTerm} onClick={() => setPickTerm(!pickTerm)}>change</button></div></div>
           <Link className="btn secondary small" to="/marks">Back</Link>
         </div>
-        <div className="form" style={{ marginTop: 10 }}>
+        {pickTerm && <div className="form" style={{ marginTop: 10 }}>
           <Field label={labels.term}>
-            <select value={termId || data.term.id} onChange={(e) => setTermId(e.target.value)}>
+            <select value={termId || data.term.id} onChange={(e) => { setTermId(e.target.value); setAi(0); }}>
               {terms.data?.terms.map((t: any) => <option key={t.id} value={t.id}>{labels.term} {t.number}, {t.year_name}{t.is_current ? ' (current)' : ''}</option>) ?? <option>{labels.term} {data.term.number}</option>}
             </select>
           </Field>
-        </div>
+        </div>}
         {fromCache && <Banner kind="info">Offline: showing the marks saved on this phone.</Banner>}
         {!canEdit && <Banner kind="info">{data.locked_note ?? 'You can look at these marks but only the subject teacher or the head teacher can change them.'}</Banner>}
       </div>
 
-      {data.assessments.length === 0 ? <div className="card"><Empty>No tests yet for this {labels.term.toLowerCase()}. {canEdit ? 'Add one below.' : ''}</Empty></div> : (
+      {A.length === 0 ? <div className="card"><Empty>No tests yet for this {labels.term.toLowerCase()}. {canEdit ? 'Add one below.' : ''}</Empty></div> : (
         <div className="card">
           <p className="muted small">Type each mark out of the maximum shown. Leave it empty if the pupil missed the test; it is then left out and does not count as zero.</p>
-          <div className="table-wrap grid-wrap">
-            <table className="mark-grid">
-              <thead><tr>
-                <th className="sticky-col">Pupil</th>
-                {data.assessments.map((a: any) => <th key={a.id} className="num">{a.name}<div className="small muted">/{a.max_mark} &middot; w{a.weight}</div></th>)}
-                <th className="num">{labels.term} %</th>
-              </tr></thead>
-              <tbody>
-                {data.pupils.map((p: any) => {
-                  const pct = livePercent(data.assessments.map((a: any) => { const v = vals[`${a.id}|${p.id}`] ?? ''; return { score: v === '' || isNaN(Number(v)) ? null : Number(v), max: a.max_mark, weight: a.weight }; }));
-                  return (
-                    <tr key={p.id}>
-                      <td className="sticky-col"><div className="name">{p.name}</div><div className="small muted">{p.admission_no}</div></td>
-                      {data.assessments.map((a: any) => {
-                        const k = `${a.id}|${p.id}`, v = vals[k] ?? '';
-                        return <td key={a.id} className="num"><input className={`mark-in ${bad(a, v) ? 'invalid' : ''} ${v !== orig[k] ? 'changed' : ''}`} inputMode="decimal" disabled={!canEdit}
-                          aria-label={`${p.name}, ${a.name}, out of ${a.max_mark}`} value={v} onChange={(e) => setVals({ ...vals, [k]: numOnly(e.target.value) })} /></td>;
-                      })}
-                      <td className="num"><strong>{pct === null ? '-' : `${pct}%`}</strong>{p.grade && changedKeys.length === 0 ? <span className="muted"> {p.grade}</span> : null}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {anyBad && <Banner>A mark must be between 0 and the maximum for that test.</Banner>}
+          {narrow ? (
+            <div>
+              <div className="tabs" role="group" aria-label="Test">
+                {A.map((a, i) => { const done = P.filter((p) => (vals[`${a.id}|${p.id}`] ?? '') !== '').length; return (
+                  <button key={a.id} type="button" aria-pressed={i === cur} className={i === cur ? 'active' : ''} onClick={() => setAi(i)}>{a.name} <span className="small">{done}/{P.length}</span></button>); })}
+              </div>
+              <p className="small"><strong>{A[cur].name}</strong>: out of {A[cur].max_mark}, counts {A[cur].weight}. Tap Next on the keyboard to go to the next pupil.</p>
+              <ul className="list">
+                {P.map((p, i) => (
+                  <li key={p.id}><div className="item mark-row">
+                    <label className="main" htmlFor={`m-${A[cur].id}|${p.id}`}><span className="name">{p.name}</span><span className="muted small"> {p.admission_no}</span></label>
+                    <div className="mark-cell">{cellInput(p, A[cur], i)}</div>
+                  </div></li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <div className="table-wrap grid-wrap">
+              <table className="mark-grid">
+                <thead><tr>
+                  <th className="sticky-col">Pupil</th>
+                  {A.map((a) => <th key={a.id} className="num">{a.name}<div className="small muted">out of {a.max_mark} &middot; counts {a.weight}</div></th>)}
+                  <th className="num">{labels.term} %</th>
+                </tr></thead>
+                <tbody>
+                  {P.map((p, i) => {
+                    const pct = livePercent(A.map((a) => { const v = vals[`${a.id}|${p.id}`] ?? ''; return { score: v === '' || isNaN(Number(v)) ? null : Number(v), max: a.max_mark, weight: a.weight }; }));
+                    return (
+                      <tr key={p.id}>
+                        <td className="sticky-col"><div className="name">{p.name}</div><div className="small muted">{p.admission_no}</div></td>
+                        {A.map((a) => <td key={a.id} className="num">{cellInput(p, a, i)}</td>)}
+                        <td className="num"><strong>{pct === null ? '-' : `${pct}%`}</strong>{p.grade && changedKeys.length === 0 ? <span className="muted"> {p.grade}</span> : null}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
           {outbox.pending > 0 && <p className="small"><span className="badge warn">Saved on this phone, waiting to sync ({outbox.pending})</span> <button className="btn small secondary" onClick={() => syncOutbox()}>Sync now</button></p>}
-          {canEdit && <div className="sticky-save"><Banner kind={msg?.kind}>{msg?.text}</Banner><button className="btn" disabled={busy || anyBad || changedKeys.length === 0} onClick={save}>{busy ? 'Saving...' : `Save marks${changedKeys.length ? ` (${changedKeys.length})` : ''}`}</button></div>}
+          {saveBar}
         </div>
       )}
-      {data.assessments.length === 0 && <Banner kind={msg?.kind}>{msg?.text}</Banner>}
+      {A.length === 0 && <Banner kind={msg?.kind}>{msg?.text}</Banner>}
 
       {canEdit && <div className="card">
         {!adding ? <button className="btn secondary" onClick={() => setAdding(true)}>Add a test or exam</button> : (

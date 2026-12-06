@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { api, ApiError, isNetworkError } from './api';
+import { api, ApiError, getNetSnapshot, isNetworkError, subscribeNet } from './api';
 
 // Small wrapper over IndexedDB. Two stores: "cache" (last good answer per API path) and "outbox" (saves waiting to reach the server).
 // The service worker never caches API answers; this is the only place data is kept for offline use.
@@ -116,6 +116,8 @@ async function refreshCount() {
   setState({ pending: mine, others: all.length - mine });
 }
 export const useOutbox = () => useSyncExternalStore((cb) => { listeners.add(cb); return () => { listeners.delete(cb); }; }, () => state);
+/** True while the phone can reach the server. Drives the offline pill and the buttons that cannot work without a connection. */
+export const useConnection = () => useSyncExternalStore(subscribeNet, getNetSnapshot);
 export const clearRejected = () => setState({ rejected: [] });
 
 const ENDPOINT: Record<OutKind, string> = { attendance: '/attendance/sync', marks: '/marks/sync' };

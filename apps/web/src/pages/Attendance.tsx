@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError, isNetworkError, uuid } from '../api';
 import { useAuth } from '../auth';
-import { Banner, Empty, Field, Loading, Tabs, useCachedLoad } from '../ui';
+import { Banner, Empty, Field, Loading, Tabs, useCachedLoad, useTab } from '../ui';
 import { fmtDate, todayLocal, plural } from '../format';
 import { outboxAll, outboxPut, useOutbox, syncOutbox } from '../offline';
 
-const CYCLE = ['present', 'absent', 'late', 'excused'] as const;
+const CYCLE = ['present', 'absent', 'late', 'excused'] as const; // the order of the tally and of the More choices
 type Status = (typeof CYCLE)[number];
 const LABEL: Record<Status, string> = { present: 'Present', absent: 'Absent', late: 'Late', excused: 'Excused' };
 const CLS: Record<Status, string> = { present: 'paid', absent: 'owed', late: 'warn', excused: '' };
@@ -15,7 +15,7 @@ type Tab = 'register' | 'absent' | 'pattern';
 
 export default function Attendance() {
   const { labels } = useAuth();
-  const [tab, setTab] = useState<Tab>('register');
+  const [tab, setTab] = useTab<Tab>(['register', 'absent', 'pattern'], 'register');
   return (
     <div>
       <h1>Attendance</h1>
@@ -60,6 +60,7 @@ function Register({ streamId, date }: { streamId: string; date: string }) {
   const outbox = useOutbox();
   const [st, setSt] = useState<Record<string, Status>>({});
   const [dirty, setDirty] = useState(false);
+  const [more, setMore] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'info' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -84,7 +85,10 @@ function Register({ streamId, date }: { streamId: string; date: string }) {
   if (loading && !data) return <Loading />;
   if (error) return <Banner>{error}</Banner>;
   const canEdit = data.can_edit;
-  const cycle = (id: string) => { if (!canEdit) return; setSt({ ...st, [id]: CYCLE[(CYCLE.indexOf(st[id]) + 1) % 4] }); setDirty(true); setMsg(null); };
+  const put = (id: string, s: Status) => { if (!canEdit) return; setSt({ ...st, [id]: s }); setDirty(true); setMsg(null); };
+  // one tap flips Present <-> Absent (almost every change); Late and Excused sit behind the "More" button on the row
+  const toggle = (id: string) => put(id, (st[id] ?? 'present') === 'present' ? 'absent' : 'present');
+  const allPresent = () => { if (!canEdit) return; const n: Record<string, Status> = {}; for (const p of data.pupils) n[p.id] = 'present'; setSt(n); setDirty(true); setMsg(null); setMore(null); };
 
   const save = async () => {
     setBusy(true); setMsg(null);
@@ -116,23 +120,33 @@ function Register({ streamId, date }: { streamId: string; date: string }) {
       </div>
       {fromCache && <Banner kind="info">Offline: showing the register saved on this phone.</Banner>}
       {!canEdit && <Banner kind="info">{data.edit_note ?? 'This register cannot be changed.'}</Banner>}
-      {canEdit && !data.taken && <p className="muted small">Everyone starts as Present. Tap a name to change: Absent, Late, Excused, then back to Present.</p>}
-      <div className="row small" style={{ margin: '8px 0' }}>
+      {canEdit && !data.taken && <p className="muted small">Everyone starts as Present. Tap a name to mark Absent, tap again to undo. Use More for Late or Excused.</p>}
+      <div className="tally" role="status" aria-label="Register count">
         {CYCLE.map((s) => <span key={s} className={`badge ${CLS[s]}`}>{LABEL[s]} {counts[s]}</span>)}
+        {canEdit && <button type="button" className="btn secondary small" onClick={allPresent}>All present</button>}
       </div>
       <ul className="list">
-        {data.pupils.map((p: any) => (
-          <li key={p.id}>
-            <button className="reg-row" onClick={() => cycle(p.id)} disabled={!canEdit} aria-label={`${p.first_name} ${p.last_name}: ${LABEL[st[p.id] ?? 'present']}. Tap to change.`}>
-              <span className="main"><span className="name">{p.first_name} {p.last_name}</span><span className="muted small"> {p.admission_no}</span></span>
-              <span className={`badge ${CLS[st[p.id] ?? 'present']}`}>{LABEL[st[p.id] ?? 'present']}</span>
-            </button>
-          </li>
-        ))}
+        {data.pupils.map((p: any) => {
+          const cur: Status = st[p.id] ?? 'present', name = `${p.first_name} ${p.last_name}`;
+          return (
+            <li key={p.id}>
+              <div className="reg-line">
+                <button className="reg-row" onClick={() => toggle(p.id)} disabled={!canEdit} aria-label={`${name}: ${LABEL[cur]}. Tap to mark ${cur === 'present' ? 'absent' : 'present'}.`}>
+                  <span className="main"><span className="name">{name}</span><span className="muted small"> {p.admission_no}</span></span>
+                  <span className={`badge ${CLS[cur]}`}>{LABEL[cur]}</span>
+                </button>
+                {canEdit && <button type="button" className="btn secondary small more-btn" aria-expanded={more === p.id} aria-label={`${name}: more choices`} onClick={() => setMore(more === p.id ? null : p.id)}>More</button>}
+              </div>
+              {more === p.id && <div className="row reg-more" role="group" aria-label={`${name}: choose`}>
+                {CYCLE.filter((x) => x !== cur).map((x) => <button key={x} type="button" className="btn secondary small" onClick={() => { put(p.id, x); setMore(null); }}>{LABEL[x]}</button>)}
+              </div>}
+            </li>
+          );
+        })}
       </ul>
       {data.pupils.length === 0 && <Empty>No active pupils in this class.</Empty>}
       {outbox.pending > 0 && <p className="small"><span className="badge warn">Saved on this phone, waiting to sync ({outbox.pending})</span> <button className="btn small secondary" onClick={() => syncOutbox()}>Sync now</button></p>}
-      {canEdit && data.pupils.length > 0 && <div className="sticky-save"><Banner kind={msg?.kind}>{msg?.text}</Banner><button className="btn" disabled={busy || !dirty && data.taken} onClick={save}>{busy ? 'Saving...' : data.taken ? 'Save changes' : 'Save register'}</button></div>}
+      {canEdit && data.pupils.length > 0 && <div className="sticky-save"><Banner kind={msg?.kind}>{msg?.text}</Banner><button className="btn" disabled={busy || !dirty && data.taken} onClick={save}>{busy ? 'Saving…' : data.taken ? 'Save changes' : 'Save register'}</button>{!busy && data.taken && !dirty && !msg && <span className="muted small">No changes yet.</span>}</div>}
     </div>
   );
 }
