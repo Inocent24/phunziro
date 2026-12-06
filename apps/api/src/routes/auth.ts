@@ -62,12 +62,13 @@ export function publicAuthRoutes(opts: { rateLimit?: boolean }) {
     res.json({ user: publicUser(u) });
   });
   // Ends the session on the server too: the token version moves on, so a copied cookie stops working (on all of this user's devices).
+  // Demo accounts are shared by many people, so signing out of one only clears this browser's cookie.
   r.post('/auth/logout', async (req, res) => {
     const token = req.cookies?.[COOKIE];
     if (token) {
       try {
         const p = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'], clockTimestamp: Math.floor(nowMs() / 1000) }) as any;
-        const r2 = await pool.query('UPDATE users SET token_version = token_version + 1 WHERE id=$1 AND token_version=$2 RETURNING school_id', [p.sub, p.tv]);
+        const r2 = await pool.query('UPDATE users SET token_version = token_version + 1 WHERE id=$1 AND token_version=$2 AND NOT is_demo RETURNING school_id', [p.sub, p.tv]);
         if (r2.rows[0]) await audit(pool, r2.rows[0].school_id, p.sub, 'auth.logout', 'user', p.sub);
       } catch { /* expired or invalid cookie: nothing to end */ }
     }

@@ -220,6 +220,23 @@ describe('L10: sign-out ends the session on the server', () => {
   });
 });
 
+describe('L10b: signing out of a shared demo account', () => {
+  it('only clears the cookie: another browser on the same demo account stays signed in', async () => {
+    await pool.query('UPDATE users SET is_demo=true WHERE id=$1', [w.users.bursar1]);
+    const a = await login(PHONES.bursar1);
+    const b = await login(PHONES.bursar1);
+    expect((await a.agent.post('/api/auth/logout').send({})).status).toBe(200);
+    expect((await request(app).get('/api/auth/me').set('Cookie', cookieOf(b.res))).status).toBe(200);
+    expect((await request(app).get('/api/auth/me').set('Cookie', cookieOf(a.res))).status).toBe(200);
+  });
+  it('a real (non-demo) user still ends every session on sign-out', async () => {
+    const a = await login(PHONES.bursar1);
+    const b = await login(PHONES.bursar1);
+    await a.agent.post('/api/auth/logout').send({});
+    expect((await request(app).get('/api/auth/me').set('Cookie', cookieOf(b.res))).status).toBe(401);
+  });
+});
+
 describe('L11: logins are audited and the limiter is per phone and IP', () => {
   const log = async (action: string) => (await pool.query('SELECT user_id, after FROM audit_log WHERE action=$1', [action])).rows;
   it('audits success, failure and lockout', async () => {
