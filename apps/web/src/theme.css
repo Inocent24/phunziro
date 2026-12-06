@@ -1,0 +1,23 @@
+:root {
+  --manifest-color: #1F3A8A;
+  --primary: #1F3A8A;
+  --primary-dark: #172B66;
+  --primary-soft: #E5EAF7;
+  --on-primary: #FFFFFF;
+  --bg: #F3F4F6;
+  --surface: #FFFFFF;
+  --text: #111827;
+  --muted: #5B6472;
+  --line: #D1D5DB;
+  --paid: #15803D;
+  --paid-soft: #DCFCE7;
+  --owed: #B91C1C;
+  --owed-soft: #FEE2E2;
+  --warn: #B45309;
+  --warn-soft: #FEF3C7;
+  --radius: 10px;
+  --tap: 44px;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --nav-h: 60px;
+  --side-w: 232px;
+}

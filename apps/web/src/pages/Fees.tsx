@@ -1,0 +1,186 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { api } from '../api';
+import { useAuth } from '../auth';
+import { Banner, Empty, Field, Loading, Tabs, useAction, useLoad } from '../ui';
+import { fmtDate, fullName, methodLabel, mk } from '../format';
+import PayForm from './PayForm';
+
+type Tab = 'payments' | 'structure' | 'bill' | 'defaulters' | 'collections';
+
+export default function Fees() {
+  const { term } = useAuth();
+  const [tab, setTab] = useState<Tab>('payments');
+  return (
+    <div>
+      <h1>Fees</h1>
+      {!term && <Banner kind="info">No current term is set. Ask the owner to set one in Settings before billing or taking payments.</Banner>}
+      <Tabs value={tab} onChange={setTab} tabs={[['payments', 'Payments'], ['structure', 'Fee structure'], ['bill', 'Bill the term'], ['defaulters', 'Who owes'], ['collections', 'Collections']]} />
+      {tab === 'payments' && <PaymentsTab />}
+      {tab === 'structure' && <StructureTab />}
+      {tab === 'bill' && <BillTab />}
+      {tab === 'defaulters' && <DefaultersTab />}
+      {tab === 'collections' && <CollectionsTab />}
+    </div>
+  );
+}
+
+function PaymentsTab() {
+  const [q, setQ] = useState('');
+  const [pick, setPick] = useState<any>(null);
+  const search = useLoad(q.trim().length >= 2 ? `/pupils?q=${encodeURIComponent(q.trim())}&limit=8` : null, [q]);
+  const recent = useLoad('/payments?limit=50');
+  return (
+    <div className="stack">
+      <div className="card stack">
+        <h2>Record a payment</h2>
+        {pick ? <>
+          <div className="row between"><div><strong>{fullName(pick)}</strong><div className="muted small">No. {pick.admission_no} | {pick.class_name} {pick.stream_name}</div></div>
+            <button className="btn secondary small" onClick={() => setPick(null)}>Change pupil</button></div>
+          <PayForm pupilId={pick.id} reference={pick.admission_no} onDone={recent.reload} />
+        </> : <>
+          <Field label="Find the pupil by name or admission number"><input type="search" value={q} onChange={(e) => setQ(e.target.value)} /></Field>
+          <ul className="list">{search.data?.pupils.map((p: any) => <li key={p.id}><a href="#pick" className="item" onClick={(e) => { e.preventDefault(); setPick(p); }}>
+            <div className="main"><div className="name">{fullName(p)}</div><div className="muted small">No. {p.admission_no} | {p.class_name} {p.stream_name}</div></div>
+            {p.balance > 0 && <span className="badge owed">Owes {mk(p.balance)}</span>}</a></li>)}</ul>
+        </>}
+      </div>
+      <div className="card">
+        <h2>Latest payments</h2>
+        {recent.loading && !recent.data ? <Loading /> : recent.data?.payments.length === 0 ? <Empty>No payments yet.</Empty> : (
+          <div className="table-wrap"><table><thead><tr><th>Date</th><th>Pupil</th><th>Method</th><th className="num">Amount</th><th /></tr></thead><tbody>
+            {recent.data?.payments.map((p: any) => (
+              <tr key={p.id} className={p.voided_at ? 'voided' : ''}><td>{fmtDate(p.paid_on)}</td><td><Link to={`/pupils/${p.pupil_id}`}>{fullName(p)}</Link></td><td>{methodLabel(p.method)}</td><td className="num">{mk(p.amount)}</td><td><Link to={`/receipts/${p.id}`}>{p.receipt_no}</Link></td></tr>
+            ))}</tbody></table></div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function StructureTab() {
+  const classes = useLoad('/classes');
+  const items = useLoad('/fee-items');
+  const { busy, error, run, setError } = useAction();
+  const [form, setForm] = useState({ class_id: '', name: '', amount: '', optional: false });
+  const [edit, setEdit] = useState<any>(null);
+  const add = () => run(async () => {
+    await api('/fee-items', { body: { class_id: form.class_id, name: form.name, amount: Number(form.amount.replace(/,/g, '')), optional: form.optional } });
+    setForm({ ...form, name: '', amount: '', optional: false }); items.reload();
+  });
+  const save = () => run(async () => { await api(`/fee-items/${edit!.id}`, { method: 'PATCH', body: { name: edit!.name, amount: Number(edit!.amount.replace(/,/g, '')), optional: edit!.optional } }); setEdit(null); items.reload(); });
+  const del = (id: string) => confirm('Remove this fee item? Bills already made are not changed.') && run(async () => { await api(`/fee-items/${id}`, { method: 'DELETE' }); items.reload(); });
+  return (
+    <div className="stack">
+      <Banner>{error || items.error}</Banner>
+      <p className="muted">Fees for the current term. Items marked optional (boarding, transport) are only billed to pupils who take them.</p>
+      {classes.data?.classes.map((c: any) => {
+        const rows = (items.data?.fee_items ?? []).filter((i: any) => i.class_id === c.id);
+        return (
+          <div className="card" key={c.id}>
+            <h2>{c.name}</h2>
+            {rows.length === 0 && <p className="muted small">No fees set.</p>}
+            <table><tbody>{rows.map((i: any) => edit?.id === i.id ? (
+              <tr key={i.id}><td colSpan={3}><div className="form">
+                <Field label="Name"><input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
+                <Field label="Amount (MK)"><input inputMode="numeric" value={edit.amount} onChange={(e) => setEdit({ ...edit, amount: e.target.value })} /></Field>
+                <label className="check"><input type="checkbox" checked={edit.optional} onChange={(e) => setEdit({ ...edit, optional: e.target.checked })} />Optional</label>
+                <div className="row"><button className="btn small" disabled={busy} onClick={save}>Save</button><button className="btn secondary small" onClick={() => { setEdit(null); setError(''); }}>Cancel</button></div></div></td></tr>
+            ) : (
+              <tr key={i.id}><td>{i.name}{i.optional && <> <span className="badge warn">Optional</span></>}</td><td className="num">{mk(i.amount)}</td>
+                <td className="num nowrap"><a href="#edit" onClick={(e) => { e.preventDefault(); setEdit({ id: i.id, name: i.name, amount: String(i.amount), optional: i.optional }); }}>Edit</a> | <a href="#del" onClick={(e) => { e.preventDefault(); del(i.id); }}>Remove</a></td></tr>
+            ))}</tbody></table>
+          </div>
+        );
+      })}
+      <div className="card">
+        <h2>Add a fee item</h2>
+        <div className="form">
+          <Field label="Class"><select value={form.class_id} onChange={(e) => setForm({ ...form, class_id: e.target.value })}><option value="">Choose...</option>{classes.data?.classes.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+          <Field label="Name"><input value={form.name} placeholder="Tuition, Boarding..." onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+          <Field label="Amount (MK)"><input inputMode="numeric" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
+          <label className="check"><input type="checkbox" checked={form.optional} onChange={(e) => setForm({ ...form, optional: e.target.checked })} />Optional item</label>
+          <button className="btn" disabled={busy || !form.class_id || !form.name || !form.amount} onClick={add}>Add item</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BillTab() {
+  const { term, user } = useAuth();
+  const campuses = useLoad('/campuses');
+  const [campus, setCampus] = useState('');
+  const [result, setResult] = useState<any>(null);
+  const { busy, error, run } = useAction();
+  const go = () => {
+    if (!confirm('Create the bill for every active pupil who has not been billed this term? Unpaid balances from earlier terms are added as arrears.')) return;
+    run(async () => setResult(await api('/bills/generate', { body: { campus_id: campus || undefined } })));
+  };
+  return (
+    <div className="card stack">
+      <h2>Bill the term</h2>
+      {term ? <p>Creates one bill for every active pupil for <strong>Term {term.number}, {term.year_name}</strong>: compulsory fees, plus optional items the pupil takes, minus discounts, plus any unpaid balance from earlier terms (shown as "Arrears brought forward").</p>
+        : <Banner kind="info">Set a current term first.</Banner>}
+      <p className="muted small">Safe to run again: pupils who already have a bill are skipped. A pupil's bill can be regenerated from their profile while it has no payments.</p>
+      {user!.role === 'owner' && <Field label="Which campus"><select value={campus} onChange={(e) => setCampus(e.target.value)}><option value="">All campuses</option>{campuses.data?.campuses.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
+      <Banner>{error}</Banner>
+      {result && <Banner kind="ok">Billed {result.created} pupils ({mk(result.total_billed)} in total). {result.skipped} already had a bill.</Banner>}
+      <button className="btn" disabled={busy || !term} onClick={go}>{busy ? 'Billing...' : 'Bill the term'}</button>
+    </div>
+  );
+}
+
+function DefaultersTab() {
+  const { user } = useAuth();
+  const [campus, setCampus] = useState('');
+  const [cls, setCls] = useState('');
+  const [stream, setStream] = useState('');
+  const campuses = useLoad('/campuses');
+  const classes = useLoad('/classes');
+  const streams = useLoad(`/streams${campus ? `?campus_id=${campus}` : ''}`);
+  const qs = new URLSearchParams();
+  if (campus) qs.set('campus_id', campus);
+  if (cls) qs.set('class_id', cls);
+  if (stream) qs.set('stream_id', stream);
+  const d = useLoad(`/reports/defaulters?${qs}`);
+  return (
+    <div className="stack">
+      <div className="card form no-print">
+        {user!.role === 'owner' && <Field label="Campus"><select value={campus} onChange={(e) => { setCampus(e.target.value); setStream(''); }}><option value="">All</option>{campuses.data?.campuses.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
+        <Field label="Class"><select value={cls} onChange={(e) => { setCls(e.target.value); setStream(''); }}><option value="">All</option>{classes.data?.classes.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+        <Field label="Stream"><select value={stream} onChange={(e) => setStream(e.target.value)}><option value="">All</option>{streams.data?.streams.filter((s: any) => !cls || s.class_id === cls).map((s: any) => <option key={s.id} value={s.id}>{s.class_name} {s.name}</option>)}</select></Field>
+        <button className="btn secondary" onClick={() => window.print()}>Print list</button>
+      </div>
+      <Banner>{d.error}</Banner>
+      <div className="card">
+        {d.loading && !d.data ? <Loading /> : <>
+          <p><strong>{d.data?.defaulters.length}</strong> pupils owe a total of <strong className="owed">{mk(d.data?.total_owed ?? 0)}</strong></p>
+          {d.data?.defaulters.length === 0 ? <Empty>Nobody owes anything.</Empty> : (
+            <div className="table-wrap"><table><thead><tr><th>Pupil</th><th>Class</th><th>Parent phone</th><th className="num">Owes</th></tr></thead><tbody>
+              {d.data.defaulters.map((p: any) => (
+                <tr key={p.id}><td><Link to={`/pupils/${p.id}`}>{fullName(p)}</Link><div className="muted small">No. {p.admission_no}</div></td><td>{p.class_name} {p.stream_name}</td>
+                  <td>{p.guardian_phone ? <a href={`tel:${p.guardian_phone}`}>{p.guardian_phone}</a> : ''}<div className="muted small">{p.guardian_name}</div></td><td className="num owed">{mk(p.balance)}</td></tr>
+              ))}</tbody></table></div>
+          )}
+        </>}
+      </div>
+    </div>
+  );
+}
+
+function CollectionsTab() {
+  const { data, error, loading } = useLoad('/reports/collections');
+  if (loading && !data) return <Loading />;
+  const block = (title: string, b: any) => (
+    <div className="card">
+      <h2>{title}</h2>
+      <p className="value paid" style={{ fontSize: '1.4rem', fontWeight: 700, margin: '0 0 8px' }}>{mk(b.total)} <span className="muted small" style={{ fontWeight: 400 }}>({b.count} payments)</span></p>
+      <h3>By method</h3>
+      {b.by_method.length === 0 ? <p className="muted small">Nothing collected.</p> : <table><tbody>{b.by_method.map((m: any) => <tr key={m.method}><td>{methodLabel(m.method)} <span className="muted small">({m.count})</span></td><td className="num">{mk(m.total)}</td></tr>)}</tbody></table>}
+      <h3 style={{ marginTop: 10 }}>By campus</h3>
+      {b.by_campus.length === 0 ? <p className="muted small">Nothing collected.</p> : <table><tbody>{b.by_campus.map((m: any) => <tr key={m.campus_name}><td>{m.campus_name} <span className="muted small">({m.count})</span></td><td className="num">{mk(m.total)}</td></tr>)}</tbody></table>}
+    </div>
+  );
+  return <div className="stack"><Banner>{error}</Banner>{data && <>{block(`Today (${fmtDate(data.date)})`, data.today)}{block('This term', data.term)}</>}</div>;
+}

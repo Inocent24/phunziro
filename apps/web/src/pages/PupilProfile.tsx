@@ -1,0 +1,158 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { api } from '../api';
+import { useAuth } from '../auth';
+import { Banner, Empty, Field, Loading, useAction, useLoad } from '../ui';
+import { fmtDate, fullName, methodLabel, mk, STATUS_LABEL } from '../format';
+import PayForm from './PayForm';
+
+export default function PupilProfile() {
+  const { id } = useParams();
+  const { user, canFees } = useAuth();
+  const pupil = useLoad(`/pupils/${id}`);
+  const stmt = useLoad(canFees ? `/pupils/${id}/statement` : null);
+  const opt = useLoad(canFees ? `/pupils/${id}/optional-items` : null);
+  const disc = useLoad(canFees ? `/pupils/${id}/discounts` : null);
+  const streams = useLoad('/streams');
+  const { busy, error, run } = useAction();
+  const [showPay, setShowPay] = useState(false);
+  const [move, setMove] = useState('');
+  const [voidId, setVoidId] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const [dKind, setDKind] = useState('bursary');
+  const [dMode, setDMode] = useState<'fixed' | 'percent'>('fixed');
+  const [dVal, setDVal] = useState('');
+  const [dNote, setDNote] = useState('');
+  if (pupil.loading && !pupil.data) return <Loading />;
+  if (pupil.error) return <Banner>{pupil.error}</Banner>;
+  const p = pupil.data.pupil, guardians = pupil.data.guardians;
+  const canWrite = user!.role === 'owner' || user!.role === 'head';
+  const reloadAll = () => { pupil.reload(); stmt.reload(); opt.reload(); disc.reload(); };
+  const s = stmt.data;
+
+  const setStatus = (status: string) => run(async () => { await api(`/pupils/${id}/status`, { body: { status } }); reloadAll(); });
+  const moveStream = () => run(async () => { await api(`/pupils/${id}/move`, { body: { stream_id: move } }); setMove(''); reloadAll(); });
+  const toggleOpt = (itemId: string, on: boolean) => run(async () => {
+    const ids = (opt.data.items as any[]).filter((i) => (i.id === itemId ? on : i.taken)).map((i) => i.id);
+    await api(`/pupils/${id}/optional-items`, { method: 'PUT', body: { fee_item_ids: ids } }); opt.reload();
+  });
+  const addDiscount = () => run(async () => {
+    const n = Number(dVal.replace(/,/g, ''));
+    await api(`/pupils/${id}/discounts`, { body: { kind: dKind, ...(dMode === 'fixed' ? { fixed_amount: n } : { percent: n }), note: dNote } });
+    setDVal(''); setDNote(''); disc.reload();
+  });
+  const delDiscount = (did: string) => run(async () => { await api(`/discounts/${did}`, { method: 'DELETE' }); disc.reload(); });
+  const doVoid = () => run(async () => { await api(`/payments/${voidId}/void`, { body: { reason } }); setVoidId(null); setReason(''); reloadAll(); });
+  const regenerate = (billId: string) => run(async () => { await api(`/bills/${billId}/regenerate`, { body: {} }); reloadAll(); });
+
+  return (
+    <div className="stack">
+      <div className="card">
+        <div className="row between">
+          <div>
+            <h1 style={{ marginBottom: 2 }}>{fullName(p)}</h1>
+            <div className="muted">{p.class_name} {p.stream_name} | {p.campus_name}</div>
+          </div>
+          <span className={`badge ${p.status === 'active' ? 'paid' : 'warn'}`}>{STATUS_LABEL[p.status]}</span>
+        </div>
+        <div className="row" style={{ marginTop: 10 }}>
+          <div><div className="muted small">Admission number (payment reference)</div><strong style={{ fontSize: '1.2rem' }}>{p.admission_no}</strong></div>
+          {s && <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
+            <div className="muted small">{s.balance < 0 ? 'Credit' : 'Owes'}</div>
+            <strong className={s.balance > 0 ? 'owed' : 'paid'} style={{ fontSize: '1.2rem' }}>{mk(Math.abs(s.balance))}</strong></div>}
+        </div>
+        {canWrite && <div className="row no-print" style={{ marginTop: 10 }}><Link className="btn secondary small" to={`/pupils/${id}/edit`}>Edit details</Link></div>}
+      </div>
+      <Banner>{error}</Banner>
+
+      <div className="card">
+        <h2>Details</h2>
+        <p className="small">{p.sex === 'female' ? 'Girl' : 'Boy'}{p.date_of_birth ? ` | Born ${fmtDate(p.date_of_birth)}` : ''} | Admitted {fmtDate(p.admitted_on)}{p.left_on ? ` | Left ${fmtDate(p.left_on)}` : ''}</p>
+        {p.notes && <p className="small">{p.notes}</p>}
+        <h3>Parents and guardians</h3>
+        <ul className="list">
+          {guardians.map((g: any) => <li key={g.id}><div className="item"><div className="main"><div className="name">{g.name}{g.is_primary && <> <span className="badge">Main contact</span></>}</div>
+            <div className="muted small">{g.relationship}</div></div><a href={`tel:${g.phone}`}>{g.phone}</a></div></li>)}
+        </ul>
+      </div>
+
+      {canFees && s && <>
+        <div className="card no-print">
+          <div className="row between"><h2>Fees</h2><button className="btn" onClick={() => setShowPay(!showPay)}>{showPay ? 'Close' : 'Record payment'}</button></div>
+          {showPay && <PayForm pupilId={id!} reference={p.admission_no} onDone={reloadAll} />}
+        </div>
+
+        {opt.data?.items.length > 0 && <div className="card no-print">
+          <h2>Optional items this term</h2>
+          {opt.data.items.map((i: any) => <label className="check" key={i.id}><input type="checkbox" checked={i.taken} disabled={busy} onChange={(e) => toggleOpt(i.id, e.target.checked)} />{i.name} ({mk(i.amount)})</label>)}
+          <p className="muted small">Changes show on the bill after it is billed or regenerated.</p>
+        </div>}
+
+        <div className="card no-print">
+          <h2>Discounts and bursaries</h2>
+          {disc.data?.discounts.length === 0 && <p className="muted small">None.</p>}
+          <ul className="list">{disc.data?.discounts.map((d: any) => <li key={d.id}><div className="item"><div className="main"><div className="name">{d.kind[0].toUpperCase() + d.kind.slice(1)}: {d.fixed_amount ? mk(d.fixed_amount) : `${d.percent}% of compulsory fees`}</div>{d.note && <div className="muted small">{d.note}</div>}</div>
+            <button className="btn secondary small" disabled={busy} onClick={() => delDiscount(d.id)}>Remove</button></div></li>)}</ul>
+          <div className="form" style={{ marginTop: 10 }}>
+            <Field label="Kind"><select value={dKind} onChange={(e) => setDKind(e.target.value)}><option value="bursary">Bursary</option><option value="sibling">Sibling</option><option value="staff">Staff child</option><option value="other">Other</option></select></Field>
+            <Field label="Type"><select value={dMode} onChange={(e) => setDMode(e.target.value as any)}><option value="fixed">Fixed amount (MK)</option><option value="percent">Percent of compulsory fees</option></select></Field>
+            <Field label={dMode === 'fixed' ? 'Amount (MK)' : 'Percent (1 to 100)'}><input inputMode="numeric" value={dVal} onChange={(e) => setDVal(e.target.value)} /></Field>
+            <Field label="Note (optional)"><input value={dNote} onChange={(e) => setDNote(e.target.value)} /></Field>
+            <button className="btn secondary" disabled={busy || !dVal} onClick={addDiscount}>Add discount</button>
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="row between"><h2>Fee statement</h2><button className="btn secondary small no-print" onClick={() => window.print()}>Print</button></div>
+          <p className="small muted">Payment reference for Airtel Money and TNM Mpamba: <strong>{p.admission_no}</strong></p>
+          {s.bills.length === 0 && <Empty>No bill yet. Use "Bill the term" in Fees.</Empty>}
+          {s.bills.map((b: any) => (
+            <div key={b.id} style={{ marginBottom: 14 }}>
+              <h3>Term {b.term_number}, {b.year_name}</h3>
+              <table><tbody>
+                {b.lines.map((l: any, i: number) => <tr key={i}><td>{l.description}</td><td className={`num ${l.amount < 0 ? 'paid' : ''}`}>{mk(l.amount)}</td></tr>)}
+                <tr><th>Bill total</th><th className="num">{mk(b.total)}</th></tr>
+              </tbody></table>
+              {canWrite || user!.role === 'bursar' ? <button className="btn secondary small no-print" disabled={busy || b.paid_in_term > 0} onClick={() => regenerate(b.id)} title={b.paid_in_term > 0 ? 'Payments exist, so this bill is locked' : ''}>Regenerate bill</button> : null}
+            </div>
+          ))}
+          <h3>Payments</h3>
+          {s.payments.length === 0 && <p className="muted small">No payments yet.</p>}
+          <div className="table-wrap"><table><tbody>
+            {s.payments.map((pay: any) => (
+              <tr key={pay.id} className={pay.voided_at ? 'voided' : ''}>
+                <td>{fmtDate(pay.paid_on)}<div className="small muted">{pay.receipt_no}</div></td>
+                <td>{methodLabel(pay.method)}{pay.reference && <div className="small muted">{pay.reference}</div>}{pay.voided_at && <div className="small owed" style={{ textDecoration: 'none' }}>Voided: {pay.void_reason}</div>}</td>
+                <td className="num">{mk(pay.amount)}</td>
+                <td className="no-print nowrap"><Link to={`/receipts/${pay.id}`}>Receipt</Link>{!pay.voided_at && <> | <a href="#void" onClick={(e) => { e.preventDefault(); setVoidId(pay.id); }}>Void</a></>}</td>
+              </tr>
+            ))}
+          </tbody></table></div>
+          {voidId && <div className="stack no-print" style={{ marginTop: 10 }}>
+            <Field label="Why is this payment being voided?"><input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+            <div className="row"><button className="btn danger" disabled={busy || reason.trim().length < 3} onClick={doVoid}>Void payment</button><button className="btn secondary" onClick={() => setVoidId(null)}>Cancel</button></div>
+          </div>}
+          <p className="right" style={{ marginTop: 10 }}>Total billed <strong>{mk(s.charges)}</strong> | Paid <strong>{mk(s.paid)}</strong> | <strong className={s.balance > 0 ? 'owed' : 'paid'}>{s.balance < 0 ? `Credit ${mk(-s.balance)}` : `Balance ${mk(s.balance)}`}</strong></p>
+          <p className="muted small">Arrears from earlier terms are shown on each bill and are not counted twice in the totals.</p>
+        </div>
+      </>}
+
+      {canWrite && <div className="card no-print">
+        <h2>Class and status</h2>
+        <div className="form">
+          <Field label="Move to another stream"><select value={move} onChange={(e) => setMove(e.target.value)}><option value="">Choose...</option>
+            {streams.data?.streams.filter((x: any) => x.id !== p.stream_id).map((x: any) => <option key={x.id} value={x.id}>{x.class_name} {x.name} ({x.campus_name})</option>)}</select></Field>
+          <button className="btn secondary" disabled={!move || busy} onClick={moveStream}>Move pupil</button>
+        </div>
+        <div className="row" style={{ marginTop: 12 }}>
+          {p.status === 'active' ? <>
+            <button className="btn secondary" disabled={busy} onClick={() => confirm('Mark this pupil as left?') && setStatus('left')}>Mark as left</button>
+            <button className="btn secondary" disabled={busy} onClick={() => confirm('Mark this pupil as transferred to another school?') && setStatus('transferred')}>Transferred</button>
+            <button className="btn secondary" disabled={busy} onClick={() => confirm('Mark this pupil as graduated?') && setStatus('graduated')}>Graduated</button>
+          </> : <button className="btn secondary" disabled={busy} onClick={() => setStatus('active')}>Make active again</button>}
+        </div>
+        <p className="muted small">Pupil records are never deleted. Fees and history stay on file.</p>
+      </div>}
+    </div>
+  );
+}
