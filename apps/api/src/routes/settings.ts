@@ -14,7 +14,7 @@ export function settingsRoutes() {
 
   // ---- school ----
   r.get('/school', async (req, res) => {
-    const school = (await pool.query('SELECT id, name, motto, level, receipt_prefix FROM schools WHERE id=$1', [req.user!.school_id])).rows[0];
+    const school = (await pool.query('SELECT id, name, motto, level, receipt_prefix, term_label, class_label, hold_reports_until_fees_cleared FROM schools WHERE id=$1', [req.user!.school_id])).rows[0];
     res.json({ school });
   });
   r.patch('/school', owner, async (req, res) => {
@@ -23,12 +23,15 @@ export function settingsRoutes() {
       motto: optText(160),
       level: z.enum(['primary', 'secondary', 'both']),
       receipt_prefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,8}$/, 'Receipt prefix: 1 to 8 letters or numbers'),
+      term_label: z.string().trim().min(1).max(20),
+      class_label: z.string().trim().min(1).max(20),
+      hold_reports_until_fees_cleared: z.boolean(),
     }).partial().parse(req.body);
-    const cur = (await pool.query('SELECT name, motto, level, receipt_prefix FROM schools WHERE id=$1', [req.user!.school_id])).rows[0];
+    const cur = (await pool.query('SELECT name, motto, level, receipt_prefix, term_label, class_label, hold_reports_until_fees_cleared FROM schools WHERE id=$1', [req.user!.school_id])).rows[0];
     const m = { ...cur, ...b };
     const row = (await pool.query(
-      'UPDATE schools SET name=$2, motto=$3, level=$4, receipt_prefix=$5 WHERE id=$1 RETURNING id, name, motto, level, receipt_prefix',
-      [req.user!.school_id, m.name, m.motto ?? null, m.level, m.receipt_prefix])).rows[0];
+      'UPDATE schools SET name=$2, motto=$3, level=$4, receipt_prefix=$5, term_label=$6, class_label=$7, hold_reports_until_fees_cleared=$8 WHERE id=$1 RETURNING id, name, motto, level, receipt_prefix, term_label, class_label, hold_reports_until_fees_cleared',
+      [req.user!.school_id, m.name, m.motto ?? null, m.level, m.receipt_prefix, m.term_label, m.class_label, m.hold_reports_until_fees_cleared])).rows[0];
     await audit(pool, req.user!.school_id, req.user!.id, 'school.update', 'school', req.user!.school_id, cur, row);
     res.json({ school: row });
   });

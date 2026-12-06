@@ -56,7 +56,7 @@ export function sessionRoutes() {
   const r = Router();
   r.get('/auth/me', async (req, res) => {
     const u = req.user!;
-    const school = (await pool.query('SELECT id, name, motto, level, receipt_prefix FROM schools WHERE id=$1', [u.school_id])).rows[0];
+    const school = (await pool.query('SELECT id, name, motto, level, receipt_prefix, term_label, class_label, hold_reports_until_fees_cleared FROM schools WHERE id=$1', [u.school_id])).rows[0];
     const mods = (await pool.query('SELECT module, enabled FROM school_modules WHERE school_id=$1', [u.school_id])).rows;
     const modules: Record<string, boolean> = { fees: false, attendance: false, marks: false, messages: false };
     for (const m of mods) modules[m.module] = m.enabled;

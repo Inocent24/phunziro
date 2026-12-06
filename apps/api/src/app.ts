@@ -12,6 +12,12 @@ import { staffRoutes } from './routes/staff';
 import { settingsRoutes } from './routes/settings';
 import { pupilRoutes } from './routes/pupils';
 import { feeRoutes, homeRoutes } from './routes/fees';
+import { teachingRoutes } from './routes/teaching';
+import { attendanceRoutes } from './routes/attendance';
+import { marksRoutes } from './routes/marks';
+import { gradingRoutes } from './routes/grading';
+import { reportRoutes } from './routes/reports';
+import { promotionRoutes } from './routes/promotion';
 
 export function createApp(opts: { rateLimit?: boolean } = {}) {
   const app = express();
@@ -42,6 +48,12 @@ export function createApp(opts: { rateLimit?: boolean } = {}) {
   api.use(pupilRoutes());
   api.use(feeRoutes());
   api.use(homeRoutes());
+  api.use(teachingRoutes());
+  api.use(attendanceRoutes());
+  api.use(marksRoutes());
+  api.use(gradingRoutes());
+  api.use(reportRoutes());
+  api.use(promotionRoutes());
   api.use((_req, _res, next) => next(new HttpError(404, 'Not found')));
   app.use('/api', api);
 
