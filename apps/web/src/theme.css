@@ -1,30 +1,59 @@
+/* Phunziro colours: the FreshFades dashboard palette with neumorphism. Every colour in the app comes from here. */
 :root {
-  --manifest-color: #1F3A8A;
-  --primary: #1F3A8A;
-  --primary-dark: #172B66;
-  --primary-soft: #E5EAF7;
+  --manifest-color: #0E3B2E;
+  /* ground and surfaces */
+  --bg: #E3E9E6;
+  --surface: #F8F7FF;
+  --input-bg: #FFFFFF;
+  --well: #EDF1EF;
+  --text: #0E3B2E;
+  --muted: #4B5D55;
+  --line: #CDD6D1;
+  --line-control: #6B7A74;
+  /* Hyper Cobalt: links, active nav, focus ring, chart bars, selected chips and tabs. Never a button fill. */
+  --primary: #0038FF;
+  --primary-dark: #0040BD;
+  --primary-soft: #D6E2FF;
   --on-primary: #FFFFFF;
-  --bg: #F3F4F6;
-  --surface: #FFFFFF;
-  --text: #111827;
-  --muted: #5B6472;
-  --line: #D1D5DB;
-  --line-control: #6B7280;
-  --focus: #1F3A8A;
+  --focus: #0038FF;
   --focus-on-primary: #F59E0B;
-  --on-primary-line: rgba(255,255,255,0.5);
-  --disabled-bg: #E5E7EB;
-  --disabled-text: #6B7280;
-  --paid: #15803D;
-  --paid-soft: #DCFCE7;
-  --owed: #B91C1C;
-  --owed-soft: #FEE2E2;
-  --warn: #B45309;
-  --warn-soft: #FEF3C7;
-  --info: #1F3A8A;
-  --info-soft: #E5EAF7;
+  /* Samsung green: buttons */
+  --btn: #0F3A1C;
+  --on-btn: #FFFFFF;
+  /* sidebar and topbar */
+  --chrome: #0E3B2E;
+  --chrome-text: #F8F7FF;
+  --chrome-muted: #D3DED9;
+  --on-primary-line: rgba(248,247,255,0.55);
+  --disabled-bg: #D9E0DC;
+  --disabled-text: #52625B;
+  /* money and status */
+  --paid: #13733A;
+  --paid-soft: #F0FDF4;
+  --owed: #B92D1B;
+  --owed-soft: #FEF2F2;
+  --warn: #92400E;
+  --warn-soft: #FFFBEB;
+  --info: #0038FF;
+  --info-soft: #D6E2FF;
   --chart-label: #A84300;
-  --radius: 10px;
+  /* neumorphism: one light top-left, one shade bottom-right, on the #E3E9E6 ground */
+  --neu-light: #FFFFFF;
+  --neu-shade: #A3B1AA;
+  --sh-card: 6px 6px 12px var(--neu-shade), -6px -6px 12px var(--neu-light);
+  --sh-card-main: 12px 12px 24px var(--neu-shade), -12px -12px 24px var(--neu-light);
+  --sh-btn: 5px 5px 11px var(--neu-shade), -5px -5px 11px var(--neu-light);
+  --sh-btn-hover: 7px 7px 14px var(--neu-shade), -7px -7px 14px var(--neu-light);
+  --sh-press: inset 4px 4px 8px var(--neu-shade), inset -4px -4px 8px var(--neu-light);
+  --sh-well: inset 4px 4px 8px var(--neu-shade), inset -4px -4px 8px var(--neu-light);
+  --sh-btn-primary: 5px 5px 11px var(--neu-shade), -5px -5px 11px var(--neu-light), inset 1px 1px 0 rgba(255,255,255,0.2);
+  --sh-primary-press: inset 4px 4px 9px rgba(0,0,0,0.4), inset -3px -3px 7px rgba(255,255,255,0.12);
+  --sh-bar: 0 -6px 12px var(--neu-shade);
+  /* print is flat black on white */
+  --ink: #000000;
+  --paper: #FFFFFF;
+  --print-line: #6B6B6B;
+  --radius: 12px;
   --tap: 44px;
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --nav-h: 60px;
