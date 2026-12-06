@@ -8,11 +8,11 @@ import { fmtDate } from '../format';
 /** Bars for the subject means. Plain SVG. Blue bars with the value written on each, and an orange dashed line for the class mean. */
 export function MeansChart({ subjects, classMean }: { subjects: { name: string; mean: number | null }[]; classMean: number | null }) {
   const rows = subjects.filter((s) => s.mean !== null);
-  const rowH = 26, left = 112, right = 40, w = 360, h = rows.length * rowH + 28;
+  const rowH = 26, left = 112, right = 40, w = 360, h = rows.length * rowH + 40;
   const x = (v: number) => left + ((w - left - right) * v) / 100;
   return (
     <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Subject means, from ${rows.map((r) => `${r.name} ${r.mean}%`).join(', ')}${classMean !== null ? `. Class mean ${classMean}%` : ''}`} className="chart">
-      {[0, 50, 100].map((t) => <g key={t}><line x1={x(t)} x2={x(t)} y1={4} y2={h - 22} stroke="#D1D5DB" strokeWidth={1} /><text x={x(t)} y={h - 8} fontSize={10} textAnchor="middle" fill="#5B6472">{t}</text></g>)}
+      {[0, 50, 100].map((t) => <g key={t}><line x1={x(t)} x2={x(t)} y1={4} y2={h - 34} stroke="#D1D5DB" strokeWidth={1} /><text x={x(t)} y={h - 20} fontSize={10} textAnchor="middle" fill="#5B6472">{t}</text></g>)}
       {rows.map((s, i) => (
         <g key={s.name} transform={`translate(0 ${6 + i * rowH})`}>
           <text x={left - 6} y={14} fontSize={11} textAnchor="end" fill="#111827">{s.name.length > 17 ? `${s.name.slice(0, 16)}...` : s.name}</text>
@@ -21,8 +21,8 @@ export function MeansChart({ subjects, classMean }: { subjects: { name: string; 
         </g>
       ))}
       {classMean !== null && <g>
-        <line x1={x(classMean)} x2={x(classMean)} y1={2} y2={h - 22} stroke="#D55E00" strokeWidth={2} strokeDasharray="5 3" />
-        <text x={x(classMean)} y={h - 8} fontSize={10} textAnchor="middle" fontWeight={700} fill="#D55E00">class {classMean}</text>
+        <line x1={x(classMean)} x2={x(classMean)} y1={2} y2={h - 34} stroke="#D55E00" strokeWidth={2} strokeDasharray="5 3" />
+        <text x={x(classMean)} y={h - 2} fontSize={10} textAnchor="middle" fontWeight={700} fill="#D55E00">class {classMean}</text>
       </g>}
     </svg>
   );
