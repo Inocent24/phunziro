@@ -135,7 +135,7 @@ export function MarkGrid() {
           </Field>
         </div>
         {fromCache && <Banner kind="info">Offline: showing the marks saved on this phone.</Banner>}
-        {!canEdit && <Banner kind="info">You can look at these marks but only the subject teacher or the head teacher can change them.</Banner>}
+        {!canEdit && <Banner kind="info">{data.locked_note ?? 'You can look at these marks but only the subject teacher or the head teacher can change them.'}</Banner>}
       </div>
 
       {data.assessments.length === 0 ? <div className="card"><Empty>No tests yet for this {labels.term.toLowerCase()}. {canEdit ? 'Add one below.' : ''}</Empty></div> : (

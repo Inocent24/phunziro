@@ -106,7 +106,7 @@ function Sheet({ data, reload, labels }: { data: any; reload: () => void; labels
                   <td className="sticky-pos num"><strong>{p.position ?? '-'}</strong></td>
                   <td className="sticky-col"><Link to={`/pupils/${p.id}`} className="name">{p.name}</Link></td>
                   {data.subjects.map((s: any) => { const r = p.subjects[s.id]; return <td key={s.id} className="num">{r ? <>{r.percent}<span className="muted"> {r.grade ?? ''}</span></> : '-'}</td>; })}
-                  <td className="num"><strong>{p.average ?? '-'}</strong></td>
+                  <td className="num"><strong>{p.held ? 'Held' : p.average ?? '-'}</strong></td>
                   {pointsOn && <td className="num"><strong>{p.points ?? '-'}</strong></td>}
                   <td className="num"><strong>{p.position ?? '-'}</strong></td>
                   {hasPrev && <td className={`num ${p.change === null ? '' : p.change >= 0 ? 'paid' : 'owed'}`}>{chg(p.change)}</td>}

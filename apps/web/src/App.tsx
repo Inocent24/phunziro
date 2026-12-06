@@ -24,7 +24,7 @@ import { useEffect } from 'react';
 export default function App() {
   const { user, school, loading, offline, canFees, modules, logout, refresh } = useAuth();
   const outbox = useOutbox();
-  useAutoSync(!!user);
+  useAutoSync(user?.id ?? null);
   useEffect(() => { if (user && !offline) void prefetchOffline(user.id, modules, todayLocal()); }, [user, offline, modules]);
   if (loading) return <div className="content"><Loading /></div>;
   if (!user) return offline ? (
@@ -63,6 +63,7 @@ export default function App() {
       </nav>
       <main className="content">
         {offline && <div className="banner info">The server is not answering. Showing what was loaded before.</div>}
+        {outbox.others > 0 && <div className="banner info" role="status">{outbox.others} {outbox.others === 1 ? 'item' : 'items'} saved by another user on this phone {outbox.others === 1 ? 'is' : 'are'} waiting; they sync when that user signs in.</div>}
         {outbox.rejected.length > 0 && <div className="banner error" role="alert">Some saved changes were not accepted by the server: {outbox.rejected.slice(0, 3).join('; ')} <button className="btn small secondary" onClick={clearRejected}>OK</button></div>}
         <Routes>
           <Route path="/" element={user.role === 'teacher' && marksOn ? <Navigate to="/marks" replace /> : <Home />} />

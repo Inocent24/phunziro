@@ -31,11 +31,33 @@ async function run<T>(store: 'cache' | 'outbox', mode: IDBTransactionMode, fn: (
   });
 }
 
-export async function cacheSet(key: string, value: unknown) {
+// Who is signed in on this phone right now. Cached answers and queued saves are tagged with this user, so they are never mixed between people.
+export type OfflineUser = { id: string; school_id?: string };
+let me: OfflineUser | null = null;
+export function setOfflineUser(u: OfflineUser | null) {
+  const changed = (me?.id ?? null) !== (u?.id ?? null);
+  me = u ? { id: u.id, school_id: u.school_id } : null;
+  if (changed) void refreshCount();
+}
+const ckey = (path: string) => (me ? `${me.id}|${path}` : null);
+
+export async function cacheSet(path: string, value: unknown) {
+  const key = ckey(path);
+  if (!key) return;
   try { await run('cache', 'readwrite', (s) => s.put({ key, value, at: Date.now() })); } catch { /* storage full or blocked: ignore */ }
 }
-export async function cacheGet<T>(key: string): Promise<T | null> {
+export async function cacheGet<T>(path: string): Promise<T | null> {
+  const key = ckey(path);
+  if (!key) return null;
   try { const r = await run<{ value: T } | undefined>('cache', 'readonly', (s) => s.get(key)); return r ? r.value : null; } catch { return null; }
+}
+/** The last sign-in on this phone, so the app can open without a connection. One slot; removed with the rest of the cache on sign-out or a 401. */
+const SESSION_KEY = '__session';
+export async function sessionSet(value: unknown) {
+  try { await run('cache', 'readwrite', (s) => s.put({ key: SESSION_KEY, value, at: Date.now() })); } catch { /* ignore */ }
+}
+export async function sessionGet<T>(): Promise<T | null> {
+  try { const r = await run<{ value: T } | undefined>('cache', 'readonly', (s) => s.get(SESSION_KEY)); return r ? r.value : null; } catch { return null; }
 }
 export async function cacheClear() {
   // the outbox is kept: unsynced work must not be lost by signing out
@@ -59,16 +81,24 @@ export async function cachedGet<T>(path: string): Promise<{ data: T; fromCache: 
 
 // ---- outbox ----
 export type OutKind = 'attendance' | 'marks';
-export type OutRow = { key: string; kind: OutKind; row: any; saved_at: number };
+// Each queued row remembers who saved it. A row is only ever sent by that same user; other people's rows stay queued untouched.
+export type OutRow = { key: string; kind: OutKind; row: any; saved_at: number; user_id?: string; school_id?: string };
 export async function outboxPut(kind: OutKind, naturalKey: string, row: any) {
-  await run('outbox', 'readwrite', (s) => s.put({ key: `${kind}|${naturalKey}`, kind, row, saved_at: Date.now() }));
+  if (!me) throw new Error('Not signed in');
+  await run('outbox', 'readwrite', (s) => s.put({
+    key: `${me!.id}|${kind}|${naturalKey}`, kind, saved_at: Date.now(), user_id: me!.id, school_id: me!.school_id,
+    row: { ...row, user_id: me!.id, ...(me!.school_id ? { school_id: me!.school_id } : {}) },
+  }));
   await refreshCount();
 }
+async function outboxEvery(): Promise<OutRow[]> {
+  try { return await run<OutRow[]>('outbox', 'readonly', (s) => s.getAll()); } catch { return []; }
+}
+const isMine = (o: OutRow) => !!me && o.user_id === me.id;
+/** The signed-in user's own queued rows. */
 export async function outboxAll(kind?: OutKind): Promise<OutRow[]> {
-  try {
-    const all = await run<OutRow[]>('outbox', 'readonly', (s) => s.getAll());
-    return kind ? all.filter((x) => x.kind === kind) : all;
-  } catch { return []; }
+  const all = (await outboxEvery()).filter(isMine);
+  return kind ? all.filter((x) => x.kind === kind) : all;
 }
 async function outboxRemove(keys: string[]) {
   if (keys.length) await run('outbox', 'readwrite', (s) => { keys.forEach((k) => s.delete(k)); });
@@ -76,11 +106,15 @@ async function outboxRemove(keys: string[]) {
 }
 
 // ---- tiny store so the top bar badge and the pages stay in step ----
-type State = { pending: number; rejected: string[]; error: string; syncing?: boolean };
-let state: State = { pending: 0, rejected: [], error: '' };
+type State = { pending: number; others: number; rejected: string[]; error: string; syncing?: boolean };
+let state: State = { pending: 0, others: 0, rejected: [], error: '' };
 const listeners = new Set<() => void>();
 function setState(patch: Partial<State>) { state = { ...state, ...patch }; listeners.forEach((l) => l()); }
-async function refreshCount() { setState({ pending: (await outboxAll()).length }); }
+async function refreshCount() {
+  const all = await outboxEvery();
+  const mine = all.filter(isMine).length;
+  setState({ pending: mine, others: all.length - mine });
+}
 export const useOutbox = () => useSyncExternalStore((cb) => { listeners.add(cb); return () => { listeners.delete(cb); }; }, () => state);
 export const clearRejected = () => setState({ rejected: [] });
 
@@ -94,7 +128,7 @@ export async function syncOutbox(): Promise<void> {
   setState({ syncing: true, error: '' });
   try {
     for (const kind of ['attendance', 'marks'] as OutKind[]) {
-      const rows = await outboxAll(kind);
+      const rows = (await outboxAll(kind)).filter((o) => o.row.user_id === me?.id); // never another user's rows
       for (let i = 0; i < rows.length; i += 200) {
         const chunk = rows.slice(i, i + 200);
         try {
@@ -118,15 +152,15 @@ export async function syncOutbox(): Promise<void> {
 }
 
 /** Mount once: syncs on start, when the connection comes back, and every 60 s while something is waiting. */
-export function useAutoSync(enabled: boolean) {
+export function useAutoSync(userId: string | null) {
   useEffect(() => {
-    if (!enabled) return;
+    if (!userId) return;
     void refreshCount().then(syncOutbox);
     const onOnline = () => void syncOutbox();
     window.addEventListener('online', onOnline);
     const timer = setInterval(() => { if (state.pending > 0) void syncOutbox(); }, 60_000);
     return () => { window.removeEventListener('online', onOnline); clearInterval(timer); };
-  }, [enabled]);
+  }, [userId]);
 }
 
 /** After sign-in, while online: keep "My classes", today's registers and the mark grids on the phone for use without a connection. */
