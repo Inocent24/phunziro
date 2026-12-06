@@ -46,7 +46,7 @@ async function main() {
 
   await tx(async (c) => {
     const school = (await c.query(
-      `INSERT INTO schools(name, motto, level, receipt_prefix) VALUES ('Demo Academy','Learning for life (demo)','secondary','DA') RETURNING id`)).rows[0];
+      `INSERT INTO schools(name, motto, level, receipt_prefix, is_demo) VALUES ('Demo Academy','Learning for life (demo)','secondary','DA',true) RETURNING id`)).rows[0];
     const sid: string = school.id;
     schoolId = sid;
     for (const m of ['fees', 'attendance', 'marks', 'messages']) {

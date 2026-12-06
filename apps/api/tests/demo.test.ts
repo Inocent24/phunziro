@@ -4,7 +4,7 @@ import { app, PHONES, pool, world, World } from './helpers';
 import { config } from '../src/config';
 
 let w: World;
-beforeEach(async () => { w = await world(); });
+beforeEach(async () => { w = await world(); await pool.query('UPDATE schools SET is_demo=true'); });
 afterEach(() => { config.demoMode = false; });
 
 describe('one-tap demo login', () => {

@@ -25,6 +25,20 @@ const disableRateLimit = process.env.DISABLE_RATE_LIMIT_FOR_TESTS === '1';
 if (disableRateLimit && process.env.NODE_ENV === 'production') fail('DISABLE_RATE_LIMIT_FOR_TESTS must not be set in production');
 if (process.env.NODE_ENV === 'production' && process.env.COOKIE_SECURE !== 'true') fail('COOKIE_SECURE must be "true" in production');
 
+/** Demo mode is a passwordless login. It must never reach production by accident: it needs an explicit second flag. */
+export function checkDemoConfig(env: Record<string, string | undefined>): boolean {
+  const demo = env.DEMO_MODE === 'true';
+  if (demo && env.NODE_ENV === 'production' && env.ALLOW_DEMO_IN_PRODUCTION !== 'true') {
+    fail('DEMO_MODE=true is not allowed in production (it gives passwordless logins). For a deliberate public demo deployment, also set ALLOW_DEMO_IN_PRODUCTION=true');
+  }
+  return demo;
+}
+const demoMode = checkDemoConfig(process.env);
+if (demoMode) {
+  const bar = '!'.repeat(78);
+  console.warn(`\n${bar}\n  DEMO MODE IS ON: anyone who can reach this server can sign in without a password as a demo account.\n  Use it only for demo data. Never with real pupils, parents or fees. Set DEMO_MODE=false at launch.\n${bar}\n`);
+}
+
 const trustRaw = process.env.TRUST_PROXY || 'loopback';
 const trustProxy: string | number = /^\d+$/.test(trustRaw) ? Number(trustRaw) : trustRaw;
 
@@ -38,7 +52,7 @@ export const config = {
   cookieSecure: process.env.COOKIE_SECURE === 'true',
   disableRateLimit,
   // true only for demo deployments; never with real school data
-  demoMode: process.env.DEMO_MODE === 'true',
+  demoMode,
   tokenTtlSec: 12 * 3600,
   tokenRenewBelowSec: 6 * 3600,
   maxFailedLogins: 5,
