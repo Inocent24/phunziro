@@ -5,28 +5,40 @@ import { useAuth } from '../auth';
 import { Banner, Empty, Field, Loading, useCachedLoad, useLoad } from '../ui';
 import { fmtDate } from '../format';
 
-/** Bars for the subject means. Plain SVG. Blue bars with the value written on each, and an orange dashed line for the class mean. */
+/** Split a subject name over at most two lines of about 16 characters, never cutting a word in half unless it has to. */
+function wrapName(name: string, max = 16): string[] {
+  if (name.length <= max) return [name];
+  const words = name.split(' '); const lines = ['']; 
+  for (const w of words) { const cur = lines[lines.length - 1]; if (!cur) lines[lines.length - 1] = w; else if ((cur + ' ' + w).length <= max) lines[lines.length - 1] = `${cur} ${w}`; else lines.push(w); }
+  const cut = (t: string) => (t.length > max ? `${t.slice(0, max - 1)}…` : t);
+  return lines.length > 2 ? [cut(lines[0]), cut(`${lines[1]} ${lines.slice(2).join(' ')}`)] : lines.map(cut);
+}
+
+/** Bars for the subject means. Plain SVG; colours come from the stylesheet. Text is 12px or more. */
 export function MeansChart({ subjects, classMean }: { subjects: { name: string; mean: number | null }[]; classMean: number | null }) {
   const rows = subjects.filter((s) => s.mean !== null);
-  const rowH = 26, left = 112, right = 40, w = 360, top = 18, h = rows.length * rowH + top + 22;
+  const wrapped = rows.map((r) => wrapName(r.name));
+  const rowH = 34, left = 104, right = 34, w = 330, top = 24, h = rows.length * rowH + top + 26;
   const x = (v: number) => left + ((w - left - right) * v) / 100;
   return (
     <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Subject means, from ${rows.map((r) => `${r.name} ${r.mean}%`).join(', ')}${classMean !== null ? `. Class mean ${classMean}%` : ''}`} className="chart">
-      {[0, 50, 100].map((t) => <g key={t}><line x1={x(t)} x2={x(t)} y1={top - 2} y2={h - 22} stroke="#D1D5DB" strokeWidth={1} /><text x={x(t)} y={h - 8} fontSize={10} textAnchor="middle" fill="#5B6472">{t}</text></g>)}
+      {[0, 50, 100].map((t) => <g key={t}><line className="chart-grid" x1={x(t)} x2={x(t)} y1={top - 2} y2={h - 24} /><text className="chart-tick" x={x(t)} y={h - 8} fontSize={12} textAnchor="middle">{t}</text></g>)}
       {rows.map((s, i) => (
         <g key={s.name} transform={`translate(0 ${top + 2 + i * rowH})`}>
-          <text x={left - 6} y={14} fontSize={11} textAnchor="end" fill="#111827">{s.name.length > 17 ? `${s.name.slice(0, 16)}...` : s.name}</text>
-          <rect x={left} y={3} width={Math.max(1, x(s.mean as number) - left)} height={16} rx={3} fill="#1F3A8A" />
-          <text x={x(s.mean as number) + 4} y={15} fontSize={11} fontWeight={700} fill="#111827" stroke="#fff" strokeWidth={3} paintOrder="stroke">{s.mean}</text>
+          <text className="chart-text" x={left - 6} y={wrapped[i].length > 1 ? 10 : 18} fontSize={12} textAnchor="end">{wrapped[i].map((ln, j) => <tspan key={j} x={left - 6} dy={j ? 13 : 0}>{ln}</tspan>)}</text>
+          <rect className="chart-bar" x={left} y={5} width={Math.max(1, x(s.mean as number) - left)} height={20} rx={3} />
+          <text className="chart-value" x={x(s.mean as number) + 4} y={20} fontSize={12} fontWeight={700} strokeWidth={3} paintOrder="stroke">{s.mean}</text>
         </g>
       ))}
       {classMean !== null && <g>
-        <line x1={x(classMean)} x2={x(classMean)} y1={top - 8} y2={h - 22} stroke="#D55E00" strokeWidth={2} strokeDasharray="5 3" />
-        <text x={x(classMean)} y={top - 11} fontSize={10} textAnchor="middle" fontWeight={700} fill="#D55E00">class {classMean}</text>
+        <line className="chart-mean" x1={x(classMean)} x2={x(classMean)} y1={top - 8} y2={h - 24} strokeWidth={2} strokeDasharray="5 3" />
+        <text className="chart-mean-label" x={x(classMean)} y={top - 11} fontSize={12} textAnchor="middle" fontWeight={700}>class {classMean}</text>
       </g>}
     </svg>
   );
 }
+
+const initials = (name: string | null) => (name ?? '').split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase()).join('');
 
 const chg = (n: number | null) => (n === null ? '' : n > 0 ? `+${n}` : String(n));
 
@@ -51,7 +63,7 @@ export default function Results() {
         <Field label={labels.term}><select value={termId || data?.term.id || ''} onChange={(e) => set('term_id', e.target.value)}>
           {terms.data?.terms.map((t: any) => <option key={t.id} value={t.id}>{labels.term} {t.number}, {t.year_name}{t.is_current ? ' (current)' : ''}</option>)}</select></Field>
       </div>
-      {classes.loading || (loading && !data) ? <Loading /> : null}
+      {classes.loading || (loading && !data) ? <Loading rows={5} /> : null}
       <Banner>{error || classes.error}</Banner>
       {streams.length === 0 && !classes.loading && <Empty>No classes to show.</Empty>}
       {data && <Sheet data={data} reload={reload} labels={labels} />}
@@ -77,7 +89,6 @@ function Sheet({ data, reload, labels }: { data: any; reload: () => void; labels
           <div className="stat"><div className="label">Class mean</div><div className="value">{data.class_mean ?? '-'}{data.class_mean !== null ? '%' : ''}</div>
             {data.class_change !== null && <div className={`small ${data.class_change >= 0 ? 'paid' : 'owed'}`}>{chg(data.class_change)} since last {labels.term.toLowerCase()}</div>}</div>
           <div className="stat"><div className="label">Pupils with a position</div><div className="value">{data.ranked} of {data.pupils.length}</div></div>
-          <div className="stat"><div className="label">Ranked by</div><div className="small"><strong>{pointsOn ? `best ${data.scheme.best_n} subjects' points (lower is better)` : 'average percent'}</strong><br />{data.scheme?.name ?? 'No grading scheme chosen'}</div></div>
         </div>
       </div>
 
@@ -87,7 +98,7 @@ function Sheet({ data, reload, labels }: { data: any; reload: () => void; labels
           <MeansChart subjects={data.subjects} classMean={data.class_mean} />
           <div className="table-wrap"><table>
             <thead><tr><th>Subject</th><th className="num">Mean</th>{hasPrev && <th className="num">Change</th>}<th>Teacher</th></tr></thead>
-            <tbody>{data.subjects.map((s: any) => <tr key={s.id}><td>{s.name}</td><td className="num">{s.mean}%</td>{hasPrev && <td className={`num ${s.change === null ? '' : s.change >= 0 ? 'paid' : 'owed'}`}>{chg(s.change)}</td>}<td className="small muted">{s.teacher_name ?? ''}</td></tr>)}</tbody>
+            <tbody>{data.subjects.map((s: any) => <tr key={s.id}><td>{s.name}</td><td className="num">{s.mean}%</td>{hasPrev && <td className={`num ${s.change === null ? '' : s.change >= 0 ? 'paid' : 'owed'}`}>{chg(s.change)}</td>}<td className="small muted"><span className="only-wide">{s.teacher_name ?? ''}</span><span className="only-narrow" title={s.teacher_name ?? ''}>{initials(s.teacher_name)}</span></td></tr>)}</tbody>
           </table></div>
         </div>
 
@@ -98,7 +109,7 @@ function Sheet({ data, reload, labels }: { data: any; reload: () => void; labels
             <thead><tr>
               <th className="sticky-pos num">Pos.</th><th className="sticky-col">Pupil</th>
               {data.subjects.map((s: any) => <th key={s.id} className="num" title={s.name}>{s.code ?? s.name.slice(0, 4)}</th>)}
-              <th className="num">Average</th>{pointsOn && <th className="num">Points</th>}<th className="num">Position</th>{hasPrev && <th className="num">Change</th>}
+              <th className="num">Average</th>{pointsOn && <th className="num">Points</th>}{hasPrev && <th className="num">Change</th>}
             </tr></thead>
             <tbody>
               {pupils.map((p: any) => (
@@ -108,15 +119,15 @@ function Sheet({ data, reload, labels }: { data: any; reload: () => void; labels
                   {data.subjects.map((s: any) => { const r = p.subjects[s.id]; return <td key={s.id} className="num">{r ? <>{r.percent}<span className="muted"> {r.grade ?? ''}</span></> : '-'}</td>; })}
                   <td className="num"><strong>{p.held ? 'Held' : p.average ?? '-'}</strong></td>
                   {pointsOn && <td className="num"><strong>{p.points ?? '-'}</strong></td>}
-                  <td className="num"><strong>{p.position ?? '-'}</strong></td>
                   {hasPrev && <td className={`num ${p.change === null ? '' : p.change >= 0 ? 'paid' : 'owed'}`}>{chg(p.change)}</td>}
                 </tr>
               ))}
               <tr className="foot"><td className="sticky-pos" /><td className="sticky-col"><strong>Subject mean</strong></td>
                 {data.subjects.map((s: any) => <td key={s.id} className="num"><strong>{s.mean}</strong></td>)}
-                <td className="num"><strong>{data.class_mean ?? ''}</strong></td>{pointsOn && <td />}<td />{hasPrev && <td className="num">{chg(data.class_change)}</td>}</tr>
+                <td className="num"><strong>{data.class_mean ?? ''}</strong></td>{pointsOn && <td />}{hasPrev && <td className="num">{chg(data.class_change)}</td>}</tr>
             </tbody>
           </table></div>
+          <p className="muted small">Ranked by <strong>{pointsOn ? `the best ${data.scheme.best_n} subjects' points (lower is better)` : 'average percent'}</strong>. Grading scheme: {data.scheme?.name ?? 'none chosen'}.</p>
           {pointsOn && <p className="muted small">Points: the best {data.scheme.best_n} subjects added up; a lower total is better. A pupil needs {data.scheme.best_n} subjects{data.scheme.compulsory_subject_id ? ' including the compulsory subject' : ''} to get a position.</p>}
         </div>
 

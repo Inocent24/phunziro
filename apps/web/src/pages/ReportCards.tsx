@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from 'react-router-dom';
-import { Banner, Loading, useLoad } from '../ui';
+import { Banner, ErrorBack, Loading, useLoad } from '../ui';
 import { fmtDate, mk } from '../format';
 
 const pos = (n: number | null, of: number) => (n === null ? 'Not ranked' : `${n} out of ${of}`);
@@ -10,10 +10,11 @@ export default function ReportCards() {
   const q = sp.toString();
   const { data, error, loading } = useLoad(`/report-cards?${q}`);
   if (loading && !data) return <Loading />;
-  if (error) return <Banner>{error}</Banner>;
+  if (error) return <ErrorBack error={error} to="/results" label="Back to results" />;
   const { template: tpl, school, term, stream, subjects, cards } = data;
   const c = tpl.config;
-  const back = sp.get('pupil_id') ? `/results?stream_id=${stream.id}&term_id=${term.id}` : `/results?stream_id=${stream.id}&term_id=${term.id}`;
+  const pupilId = sp.get('pupil_id');
+  const back = pupilId ? `/pupils/${pupilId}` : `/results?stream_id=${stream.id}&term_id=${term.id}`;
   const showPoints = c.columns.points && !!data.scheme?.bands.some((b: any) => b.points !== null);
   const overrides = cards.filter((x: any) => x.override).length;
   return (
@@ -21,7 +22,7 @@ export default function ReportCards() {
       <div className="no-print stack" style={{ marginBottom: 14 }}>
         <div className="row">
           <button className="btn" onClick={() => window.print()}>Print {cards.length > 1 ? `all (${cards.length})` : 'this card'}</button>
-          <Link className="btn secondary" to={back}>Back to results</Link>
+          <Link className="btn secondary" to={back}>{pupilId ? 'Back to pupil' : 'Back to results'}</Link>
         </div>
         <p className="muted small">To get a PDF file, press Print and choose "Save as PDF" as the printer. Each pupil is on its own A4 page.</p>
         {overrides > 0 && <Banner kind="info">Override: {overrides} pupil{overrides === 1 ? ' has' : 's have'} fees outstanding and the school holds report cards until fees are cleared. You can see and print {overrides === 1 ? 'it' : 'them'} as head teacher or owner. This is recorded in the audit log.</Banner>}
@@ -57,8 +58,8 @@ export default function ReportCards() {
               {c.columns.grade && <th className="num">Grade</th>}
               {showPoints && <th className="num">Points</th>}
               {c.columns.subject_position && <th className="num">Position</th>}
-              {c.columns.teacher && <th>Teacher</th>}
-              {c.columns.remark && <th>Remark</th>}
+              {c.columns.teacher && <th className="rc-opt">Teacher</th>}
+              {c.columns.remark && <th className="rc-opt">Remark</th>}
             </tr></thead>
             <tbody>
               {subjects.filter((s: any) => p.subjects[s.id]).map((s: any) => { const r = p.subjects[s.id]; return (
@@ -68,8 +69,8 @@ export default function ReportCards() {
                   {c.columns.grade && <td className="num"><strong>{r.grade ?? ''}</strong></td>}
                   {showPoints && <td className="num">{r.points ?? ''}</td>}
                   {c.columns.subject_position && <td className="num">{r.position}</td>}
-                  {c.columns.teacher && <td>{s.teacher_initials}</td>}
-                  {c.columns.remark && <td>{r.remark ?? ''}</td>}
+                  {c.columns.teacher && <td className="rc-opt">{s.teacher_initials}</td>}
+                  {c.columns.remark && <td className="rc-opt">{r.remark ?? ''}</td>}
                 </tr>); })}
             </tbody>
           </table>

@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { Banner, Loading, useLoad } from '../ui';
+import { Banner, ErrorBack, Loading, useLoad } from '../ui';
 import { fmtDate, fullName, mk, STATUS_LABEL } from '../format';
 
 const Header = ({ school, title }: { school: any; title: string }) => (
@@ -10,7 +10,7 @@ export function TransferLetter() {
   const { id } = useParams();
   const { data, error, loading } = useLoad(`/pupils/${id}/transfer-letter`);
   if (loading && !data) return <Loading />;
-  if (error) return <div><Banner>{error}</Banner><Link to={`/pupils/${id}`}>Back to pupil</Link></div>;
+  if (error) return <ErrorBack error={error} to={`/pupils/${id}`} label="Back to pupil" />;
   const { school, pupil: p, latest_results: r } = data;
   return (
     <div>
@@ -46,7 +46,7 @@ export function FullHistory() {
   const { id } = useParams();
   const { data, error, loading } = useLoad(`/pupils/${id}/history`);
   if (loading && !data) return <Loading />;
-  if (error) return <Banner>{error}</Banner>;
+  if (error) return <ErrorBack error={error} to={`/pupils/${id}`} label="Back to pupil" />;
   const { school, pupil: p, terms } = data;
   return (
     <div>

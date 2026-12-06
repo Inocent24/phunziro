@@ -45,7 +45,7 @@ export function SubjectsTab() {
       </div>
       <div className="card stack">
         <h2>Who teaches what</h2>
-        <Field label={labels.class}><select value={streamId} onChange={(e) => setStreamId(e.target.value)}><option value="">Choose...</option>
+        <Field label={labels.class}><select value={streamId} onChange={(e) => setStreamId(e.target.value)}><option value="">Choose…</option>
           {streams.data?.streams.map((s: any) => <option key={s.id} value={s.id}>{s.class_name} {s.name} ({s.campus_name})</option>)}</select></Field>
         {streamId && (!detail.data || !teachers.data) ? <Loading /> : streamId && <>
           <Banner kind="ok">{ok}</Banner>
@@ -221,7 +221,7 @@ export function PromotionTab() {
       <div className="card stack">
         <h2>Year-end promotion</h2>
         <p className="muted small">Each {labels.class.toLowerCase()} moves up to the next one with the same stream name; the last {labels.class.toLowerCase()} graduates. Tick a pupil to keep them where they are (repeaters). Nothing is deleted, and fee balances stay with the pupil. It can be run once per campus for each academic year.</p>
-        {user!.role === 'owner' && <Field label="Campus"><select value={campus} onChange={(e) => setCampus(e.target.value)}><option value="">Choose...</option>{campuses.data?.campuses.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
+        {user!.role === 'owner' && <Field label="Campus"><select value={campus} onChange={(e) => setCampus(e.target.value)}><option value="">Choose…</option>{campuses.data?.campuses.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
       </div>
       {campus && !prev.data ? <Loading /> : prev.data && <>
         {prev.data.already_run && <Banner kind="info">This campus was already promoted for {prev.data.year.name} on {fmtDate(prev.data.already_run)}.</Banner>}

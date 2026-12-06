@@ -1,12 +1,12 @@
 import { Link, useParams } from 'react-router-dom';
-import { Banner, Loading, useLoad } from '../ui';
+import { ErrorBack, Loading, useLoad } from '../ui';
 import { fmtDate, fullName, methodLabel, mk } from '../format';
 
 export default function Receipt() {
   const { id } = useParams();
   const { data, error, loading } = useLoad(`/payments/${id}`);
   if (loading && !data) return <Loading />;
-  if (error) return <Banner>{error}</Banner>;
+  if (error) return <ErrorBack error={error} to="/fees" label="Back to fees" />;
   const { payment: p, pupil, school, payment_reference, balance_now } = data;
   return (
     <div>

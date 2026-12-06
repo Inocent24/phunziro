@@ -48,7 +48,7 @@ export default function PupilForm() {
         <Field label={id ? 'Admission number' : 'Admission number (leave empty for the next one)'}><input value={f.admission_no} onChange={set('admission_no')} required={!!id} /></Field>
         {!id && <Field label="Admitted on"><input type="date" value={f.admitted_on} onChange={set('admitted_on')} /></Field>}
         {!id && <Field label="Class and stream" className="full">
-          <select required value={f.stream_id} onChange={set('stream_id')}><option value="">Choose...</option>
+          <select required value={f.stream_id} onChange={set('stream_id')}><option value="">Choose…</option>
             {streams.data?.streams.map((s: any) => <option key={s.id} value={s.id}>{s.class_name} {s.name} ({s.campus_name})</option>)}</select></Field>}
         <Field label="Notes (optional)" className="full"><textarea value={f.notes} onChange={set('notes')} /></Field>
       </div>
@@ -59,13 +59,13 @@ export default function PupilForm() {
           <div className="form" key={i}>
             <Field label="Name"><input required value={g.name} onChange={(e) => setG(i, 'name', e.target.value)} /></Field>
             <Field label="Phone"><input {...phoneInputProps('Enter a valid Malawi number, e.g. 0991 234 567')} value={g.phone} onChange={(e) => setG(i, 'phone', e.target.value)} /></Field>
-            <Field label="Relationship"><input value={g.relationship} placeholder="Mother, Father, Uncle..." onChange={(e) => setG(i, 'relationship', e.target.value)} /></Field>
+            <Field label="Relationship"><input value={g.relationship} placeholder="Mother, Father, Uncle…" onChange={(e) => setG(i, 'relationship', e.target.value)} /></Field>
             {gs.length > 1 && <button type="button" className="btn secondary small" onClick={() => setGs(gs.filter((_, j) => j !== i))}>Remove</button>}
           </div>
         ))}
         {gs.length < 4 && <button type="button" className="btn secondary" onClick={() => setGs([...gs, blankG()])}>Add another guardian</button>}
       </div>
-      <div className="row"><button className="btn" disabled={busy}>{busy ? 'Saving...' : 'Save pupil'}</button><Link className="btn secondary" to={id ? `/pupils/${id}` : '/pupils'}>Cancel</Link></div>
+      <div className="row"><button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save pupil'}</button><Link className="btn secondary" to={id ? `/pupils/${id}` : '/pupils'}>Cancel</Link></div>
     </form>
   );
 }

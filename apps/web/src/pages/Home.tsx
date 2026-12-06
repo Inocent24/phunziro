@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { Banner, Loading, useLoad } from '../ui';
+import { Banner, LoadingTiles, useLoad } from '../ui';
 import { fmtDate, mk } from '../format';
 
 export default function Home() {
@@ -13,7 +13,7 @@ export default function Home() {
       {term ? <p className="muted">Current {labels.term.toLowerCase()}: {labels.term} {term.number}, {term.year_name} ({fmtDate(term.start_date)} to {fmtDate(term.end_date)})</p>
         : <Banner kind="info">No current {labels.term.toLowerCase()} is set. The owner can set one in Settings.</Banner>}
       <Banner>{error}</Banner>
-      {loading && !data ? <Loading /> : data && (
+      {loading && !data ? <LoadingTiles n={user!.role === 'bursar' ? 3 : 4} /> : data && (
         <div className="grid">
           <div className="stat"><div className="label">Pupils</div><div className="value">{data.pupils}</div></div>
           {data.fees && <>
