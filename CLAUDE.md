@@ -1,4 +1,4 @@
-# Centalis School: project notes
+# Phunziro: project notes
 
 School management system (pupils, fees, attendance, marks, report cards, parent messages) that Centalis sells to Malawian schools. Plan, data model and the systems each feature is modelled on (Zeraki, ShuleSoft, Classter, Arbor): `docs/PLAN.md`. Website copy that sets the scope: `~/Projects/centalis/docs/school-management-copy.md`.
 

@@ -26,7 +26,7 @@ const TransferLetter = lazy(() => import('./pages/Leaving').then((m) => ({ defau
 const FullHistory = lazy(() => import('./pages/Leaving').then((m) => ({ default: m.FullHistory })));
 
 /** The same first paint as index.html, so nothing jumps while the app starts. */
-export const Boot = () => <div className="boot"><div className="boot-bar">Centalis School</div><div className="content"><Loading /></div></div>;
+export const Boot = () => <div className="boot"><div className="boot-bar">Phunziro</div><div className="content"><Loading /></div></div>;
 
 export default function App() {
   const { user, school, loading, offline, canFees, modules, logout, refresh } = useAuth();
@@ -62,10 +62,10 @@ export default function App() {
   return (
     <div className="shell">
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); const m = document.getElementById('main'); m?.focus(); m?.scrollIntoView(); }}>Skip to content</a>
-      <div className="side-brand">Centalis School</div>
+      <div className="side-brand">Phunziro</div>
       <header className="topbar">
         <div className="top-id">
-          <div className="brand">{school?.name ?? 'Centalis School'}</div>
+          <div className="brand">{school?.name ?? 'Phunziro'}</div>
           <div className="who">{user.full_name} ({ROLE_LABEL[user.role]})</div>
         </div>
         <div className="top-actions">

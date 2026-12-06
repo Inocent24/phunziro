@@ -19,6 +19,7 @@ export default function More({ items }: { items: MoreItem[] }) {
         <p className="small" style={{ marginBottom: 8 }}>Signed in as <strong>{user!.full_name}</strong> ({ROLE_LABEL[user!.role]}){school ? `, ${school.name}` : ''}.</p>
         <button className="btn secondary" onClick={logout}>Sign out</button>
       </div>
+      <p className="muted small" style={{ textAlign: 'center' }}>Phunziro by Centalis</p>
     </div>
   );
 }

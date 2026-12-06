@@ -1,4 +1,4 @@
-# Centalis School
+# Phunziro
 
 School management PWA (pupils and fees first). See `docs/PLAN.md` for the plan and `CLAUDE.md` for project rules.
 Monorepo: `apps/api` (Express 5 + TypeScript + PostgreSQL) and `apps/web` (React + Vite + PWA).

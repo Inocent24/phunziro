@@ -5,7 +5,7 @@ import fs from 'node:fs';
 
 // single source of truth for colours: src/theme.css
 const themeCss = fs.readFileSync(new URL('./src/theme.css', import.meta.url), 'utf8');
-const themeColor = themeCss.match(/--manifest-color:\s*(#[0-9a-fA-F]{3,8})/)?.[1] ?? '#1F3A8A';
+const themeColor = themeCss.match(/--manifest-color:\s*(#[0-9a-fA-F]{3,8})/)?.[1] ?? '#0E3B2E';
 
 // The API listens on 127.0.0.1 only; browsers (and phones on the same Wi-Fi) reach it through this proxy.
 const api = { '/api': { target: process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:4200', changeOrigin: false, xfwd: true } };
@@ -20,11 +20,11 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['apple-touch-icon.png', 'favicon.svg'],
       manifest: {
-        name: 'Centalis School',
-        short_name: 'Centalis',
+        name: 'Phunziro',
+        short_name: 'Phunziro',
         description: 'School management: pupils, fees, attendance and results',
         theme_color: themeColor,
-        background_color: '#F3F4F6',
+        background_color: themeCss.match(/--bg:\s*(#[0-9a-fA-F]{3,8})/)?.[1] ?? '#E3E9E6',
         display: 'standalone',
         start_url: '/',
         scope: '/',

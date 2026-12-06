@@ -1,4 +1,4 @@
-# Centalis School: build plan (started 2026-12-06)
+# Phunziro: build plan (started 2026-12-06; working name was "Centalis School")
 
 A school management system that Centalis sells to Malawian schools. The scope comes from the
 website copy in `~/Projects/centalis/docs/school-management-copy.md`. Every feature promised there

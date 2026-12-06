@@ -32,8 +32,9 @@ export default function Login() {
   };
   return (
     <div className="login">
-      <h1>Centalis School</h1>
+      <h1>Phunziro</h1>
       <p className="muted" style={{ textAlign: 'center' }}>Sign in with your phone number</p>
+      <p className="muted small" style={{ textAlign: 'center', marginTop: -8 }}>Phunziro by Centalis</p>
       {demo.length > 0 && (
         <div className="card stack" style={{ marginBottom: 12 }}>
           <h2 style={{ marginBottom: 0 }}>Demo accounts</h2>
