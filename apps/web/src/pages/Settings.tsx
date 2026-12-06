@@ -2,17 +2,19 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { Banner, Field, Loading, Tabs, useAction, useLoad } from '../ui';
-import { fmtDate } from '../format';
+import { fmtDate, plural } from '../format';
+import { GradingTab, PromotionTab, SubjectsTab, TemplatesTab } from './SettingsMore';
 
-type Tab = 'school' | 'modules' | 'campuses' | 'terms' | 'classes';
+type Tab = 'school' | 'modules' | 'campuses' | 'terms' | 'classes' | 'subjects' | 'grading' | 'cards' | 'promotion';
 
 export default function Settings() {
-  const { user } = useAuth();
+  const { user, labels } = useAuth();
   const isOwner = user!.role === 'owner';
   const [tab, setTab] = useState<Tab>(isOwner ? 'school' : 'classes');
   const tabs: [Tab, string][] = isOwner
-    ? [['school', 'School'], ['modules', 'Modules'], ['campuses', 'Campuses'], ['terms', 'Terms'], ['classes', 'Classes and streams']]
-    : [['classes', 'Classes and streams']];
+    ? [['school', 'School'], ['modules', 'Modules'], ['campuses', 'Campuses'], ['terms', `${plural(labels.term)}`], ['classes', `${plural(labels.class)} and streams`],
+      ['subjects', 'Subjects and teachers'], ['grading', 'Grading'], ['cards', 'Report cards'], ['promotion', 'Year-end promotion']]
+    : [['classes', `${plural(labels.class)} and streams`], ['subjects', 'Subjects and teachers'], ['promotion', 'Year-end promotion']];
   return (
     <div>
       <h1>Settings</h1>
@@ -22,6 +24,10 @@ export default function Settings() {
       {tab === 'campuses' && <CampusesTab />}
       {tab === 'terms' && <TermsTab />}
       {tab === 'classes' && <ClassesTab isOwner={isOwner} />}
+      {tab === 'subjects' && <SubjectsTab />}
+      {tab === 'grading' && <GradingTab />}
+      {tab === 'cards' && <TemplatesTab />}
+      {tab === 'promotion' && <PromotionTab />}
     </div>
   );
 }
@@ -29,10 +35,10 @@ export default function Settings() {
 function SchoolTab() {
   const { refresh } = useAuth();
   const { data } = useLoad('/school');
-  const [f, setF] = useState({ name: '', motto: '', receipt_prefix: '', level: 'secondary' });
+  const [f, setF] = useState({ name: '', motto: '', receipt_prefix: '', level: 'secondary', term_label: 'Term', class_label: 'Class', hold_reports_until_fees_cleared: false });
   const { busy, error, run } = useAction();
   const [ok, setOk] = useState('');
-  useEffect(() => { if (data) setF({ name: data.school.name, motto: data.school.motto ?? '', receipt_prefix: data.school.receipt_prefix, level: data.school.level }); }, [data]);
+  useEffect(() => { if (data) setF({ name: data.school.name, motto: data.school.motto ?? '', receipt_prefix: data.school.receipt_prefix, level: data.school.level, term_label: data.school.term_label, class_label: data.school.class_label, hold_reports_until_fees_cleared: data.school.hold_reports_until_fees_cleared }); }, [data]);
   const save = () => run(async () => { await api('/school', { method: 'PATCH', body: f }); await refresh(); setOk('Saved.'); });
   if (!data) return <Loading />;
   return (
@@ -43,6 +49,10 @@ function SchoolTab() {
       <Field label="Receipt prefix (letters or numbers, up to 8)"><input value={f.receipt_prefix} onChange={(e) => setF({ ...f, receipt_prefix: e.target.value.toUpperCase() })} /></Field>
       <Field label="Level"><select value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })}><option value="primary">Primary</option><option value="secondary">Secondary</option><option value="both">Primary and secondary</option></select></Field>
       <p className="muted small full">Receipt numbers look like {f.receipt_prefix || 'R'}-000123 and count up one by one for the whole school. A new prefix applies to new receipts only.</p>
+      <Field label="Word for a school term (for example Term or Semester)"><input maxLength={20} value={f.term_label} onChange={(e) => setF({ ...f, term_label: e.target.value })} /></Field>
+      <Field label="Word for a class (for example Class, Form or Year)"><input maxLength={20} value={f.class_label} onChange={(e) => setF({ ...f, class_label: e.target.value })} /></Field>
+      <label className="check full"><input type="checkbox" checked={f.hold_reports_until_fees_cleared} onChange={(e) => setF({ ...f, hold_reports_until_fees_cleared: e.target.checked })} />
+        <span><strong>Hold report cards until fees are cleared</strong><br /><span className="muted small">Off by default. When on, teachers see "held: fees outstanding" instead of the card; the head teacher and owner can still print it, and this is recorded.</span></span></label>
       <button className="btn" disabled={busy} onClick={save}>Save</button>
     </div>
   );
@@ -50,8 +60,8 @@ function SchoolTab() {
 
 const MODULE_INFO: Record<string, [string, string]> = {
   fees: ['Fees', 'Fee structure, bills, payments, receipts and reports.'],
-  attendance: ['Attendance', 'Daily registers. Coming in a later phase.'],
-  marks: ['Marks and report cards', 'Mark sheets and report forms. Coming in a later phase.'],
+  attendance: ['Attendance', 'Daily registers for each class, absence lists and attendance patterns.'],
+  marks: ['Marks and report cards', 'Mark entry, results sheets with positions, and printable report cards.'],
   messages: ['Messages to parents', 'SMS and WhatsApp. Coming in a later phase.'],
 };
 function ModulesTab() {
@@ -94,6 +104,7 @@ function CampusesTab() {
 }
 
 function TermsTab() {
+  const { labels } = useAuth();
   const { data, reload } = useLoad('/terms');
   const { refresh } = useAuth();
   const { busy, error, run } = useAction();
@@ -110,7 +121,7 @@ function TermsTab() {
     <div className="stack">
       <Banner>{error}</Banner>
       <div className="card">
-        <h2>Terms</h2>
+        <h2>{plural(labels.term)}</h2>
         <p className="muted small">Exactly one term is current. Fees, bills and payments always belong to the current term.</p>
         <ul className="list">{data?.terms.map((t: any) => (
           <li key={t.id}><div className="item"><div className="main"><div className="name">Term {t.number}, {t.year_name} {t.is_current && <span className="badge paid">Current</span>}</div>

@@ -18,3 +18,6 @@ export function fmtShort(s: string) {
   const [, m, d] = s.slice(0, 10).split('-').map(Number);
   return `${d} ${MON[m - 1]}`;
 }
+
+/** 'Class' -> 'Classes', 'Form' -> 'Forms', 'Semester' -> 'Semesters' */
+export const plural = (w: string) => (/(s|x|ch|sh)$/i.test(w) ? `${w}es` : `${w}s`);

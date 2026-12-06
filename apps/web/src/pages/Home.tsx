@@ -4,14 +4,14 @@ import { Banner, Loading, useLoad } from '../ui';
 import { fmtDate, mk } from '../format';
 
 export default function Home() {
-  const { user, term, canFees } = useAuth();
+  const { user, term, canFees, labels, modules } = useAuth();
   const { data, error, loading } = useLoad('/home');
   const canWrite = user!.role === 'owner' || user!.role === 'head';
   return (
     <div>
       <h1>Home</h1>
-      {term ? <p className="muted">Current term: Term {term.number}, {term.year_name} ({fmtDate(term.start_date)} to {fmtDate(term.end_date)})</p>
-        : <Banner kind="info">No current term is set. The owner can set one in Settings.</Banner>}
+      {term ? <p className="muted">Current {labels.term.toLowerCase()}: {labels.term} {term.number}, {term.year_name} ({fmtDate(term.start_date)} to {fmtDate(term.end_date)})</p>
+        : <Banner kind="info">No current {labels.term.toLowerCase()} is set. The owner can set one in Settings.</Banner>}
       <Banner>{error}</Banner>
       {loading && !data ? <Loading /> : data && (
         <div className="grid">
@@ -27,6 +27,8 @@ export default function Home() {
         <Link className="btn" to="/pupils">Find a pupil</Link>
         {canWrite && <Link className="btn secondary" to="/pupils/new">Add a pupil</Link>}
         {canFees && <Link className="btn secondary" to="/fees">Fees</Link>}
+        {modules.attendance && <Link className="btn secondary" to="/attendance">Take the register</Link>}
+        {modules.marks && <Link className="btn secondary" to="/marks">Enter marks</Link>}
       </div>
     </div>
   );

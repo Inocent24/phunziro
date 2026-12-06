@@ -4,6 +4,12 @@ export class ApiError extends Error {
   }
 }
 
+/** The request never reached the server (phone offline, server down). Different from an answer such as 403. */
+export class NetworkError extends Error {
+  constructor() { super('Could not reach the server'); }
+}
+export const isNetworkError = (e: unknown) => e instanceof NetworkError;
+
 let onUnauthorized: () => void = () => {};
 export const setUnauthorizedHandler = (fn: () => void) => (onUnauthorized = fn);
 
@@ -21,12 +27,17 @@ export function uuid(): string {
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
   const method = opts.method ?? (opts.body !== undefined ? 'POST' : 'GET');
   const write = method !== 'GET';
-  const res = await fetch(`/api${path}`, {
-    method,
-    headers: write ? { 'Content-Type': 'application/json' } : undefined,
-    body: write ? JSON.stringify(opts.body ?? {}) : undefined,
-    credentials: 'same-origin',
-  });
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      headers: write ? { 'Content-Type': 'application/json' } : undefined,
+      body: write ? JSON.stringify(opts.body ?? {}) : undefined,
+      credentials: 'same-origin',
+    });
+  } catch {
+    throw new NetworkError();
+  }
   let data: any = null;
   try { data = await res.json(); } catch { /* empty */ }
   if (!res.ok) {

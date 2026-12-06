@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react';
-import { api, ApiError, setUnauthorizedHandler } from './api';
+import { api, ApiError, isNetworkError, setUnauthorizedHandler } from './api';
+import { cacheClear, cacheGet, cacheSet } from './offline';
 
 export type Role = 'owner' | 'head' | 'bursar' | 'teacher';
 export type User = { id: string; full_name: string; phone: string; role: Role; campus_id: string | null };
 type Modules = { fees: boolean; attendance: boolean; marks: boolean; messages: boolean };
 type Ctx = {
-  user: User | null; school: { name: string; motto: string | null } | null; modules: Modules; term: any | null;
+  user: User | null; school: { name: string; motto: string | null; term_label: string; class_label: string; hold_reports_until_fees_cleared: boolean } | null; labels: { term: string; class: string }; modules: Modules; term: any | null;
   loading: boolean; offline: boolean; canFees: boolean;
   login: (phone: string, password: string) => Promise<void>; demoLogin: (userId: string) => Promise<void>; logout: () => Promise<void>; refresh: () => Promise<void>;
 };
@@ -25,8 +26,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const r = await api('/auth/me');
       setUser(r.user); setSchool(r.school); setModules(r.modules); setTerm(r.current_term); setOffline(false);
+      void cacheSet('/auth/me', r);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) { setUser(null); setOffline(false); } else setOffline(true);
+      if (e instanceof ApiError && e.status === 401) { setUser(null); setOffline(false); void cacheClear(); }
+      else {
+        // offline: open the app from what this phone remembers of the last sign-in
+        const r: any = isNetworkError(e) ? await cacheGet('/auth/me') : null;
+        if (r) { setUser(r.user); setSchool(r.school); setModules(r.modules); setTerm(r.current_term); }
+        setOffline(true);
+      }
     } finally {
       setLoading(false);
     }
@@ -42,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await api('/demo/login', { body: { userId } });
     await refresh();
   };
-  const logout = async () => { try { await api('/auth/logout', { method: 'POST' }); } finally { setUser(null); } };
+  const logout = async () => { try { await api('/auth/logout', { method: 'POST' }); } finally { setUser(null); void cacheClear(); } };
   const canFees = !!user && user.role !== 'teacher' && modules.fees;
-  return <AuthCtx.Provider value={{ user, school, modules, term, loading, offline, canFees, login, demoLogin, logout, refresh }}>{children}</AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ user, school, labels: { term: school?.term_label ?? 'Term', class: school?.class_label ?? 'Class' }, modules, term, loading, offline, canFees, login, demoLogin, logout, refresh }}>{children}</AuthCtx.Provider>;
 }

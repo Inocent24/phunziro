@@ -8,12 +8,13 @@ import PayForm from './PayForm';
 
 export default function PupilProfile() {
   const { id } = useParams();
-  const { user, canFees } = useAuth();
+  const { user, canFees, modules, labels } = useAuth();
   const pupil = useLoad(`/pupils/${id}`);
   const stmt = useLoad(canFees ? `/pupils/${id}/statement` : null);
   const opt = useLoad(canFees ? `/pupils/${id}/optional-items` : null);
   const disc = useLoad(canFees ? `/pupils/${id}/discounts` : null);
   const streams = useLoad('/streams');
+  const att = useLoad(modules.attendance && user!.role !== 'bursar' ? `/pupils/${id}/attendance` : null);
   const { busy, error, run } = useAction();
   const [showPay, setShowPay] = useState(false);
   const [move, setMove] = useState('');
@@ -75,6 +76,24 @@ export default function PupilProfile() {
             <div className="muted small">{g.relationship}</div></div><a href={`tel:${g.phone}`}>{g.phone}</a></div></li>)}
         </ul>
       </div>
+
+      {att.data && <div className="card">
+        <h2>Attendance this {labels.term.toLowerCase()}</h2>
+        {att.data.days === 0 ? <p className="muted small">No register records yet.</p> : <>
+          <p><strong className={att.data.percent !== null && att.data.percent < 90 ? 'owed' : 'paid'} style={{ fontSize: '1.2rem' }}>{att.data.percent}%</strong>{' '}
+            <span className="muted small">over {att.data.days} days: {att.data.present} present, {att.data.late} late, {att.data.absent} absent, {att.data.excused} excused</span></p>
+          {att.data.missed.length > 0 && <p className="small muted">Recent days away: {att.data.missed.slice(0, 8).map((m: any) => `${fmtShort(m.date)} (${m.status})`).join(', ')}</p>}
+        </>}
+      </div>}
+
+      {canWrite && <div className="card no-print">
+        <h2>Papers</h2>
+        <div className="row">
+          {(p.status === 'left' || p.status === 'transferred') && <Link className="btn secondary" to={`/pupils/${id}/letter`}>Transfer letter</Link>}
+          <Link className="btn secondary" to={`/pupils/${id}/history`}>Full history</Link>
+          {modules.marks && <Link className="btn secondary" to={`/report-cards?pupil_id=${id}`}>Latest report card</Link>}
+        </div>
+      </div>}
 
       {canFees && s && <>
         <div className="card no-print">

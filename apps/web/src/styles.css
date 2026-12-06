@@ -114,3 +114,57 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 .crow .l1 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-weight: 600; }
 .crow .l2 { color: var(--muted); font-size: 0.875rem; }
 @media (max-width: 599px) { .only-wide { display: none; } .only-narrow { display: block; } }
+
+/* ---- Phase 2 ---- */
+.top-actions { display: flex; align-items: center; gap: 8px; }
+.pending-badge { background: var(--warn-soft) !important; color: var(--warn) !important; border-color: var(--warn-soft) !important; font-weight: 700; font-size: 0.8rem; min-height: 36px; }
+@media (max-width: 480px) { .nav a { font-size: 0.62rem; letter-spacing: -0.01em; } .nav a svg { width: 20px; height: 20px; } .topbar .who { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+
+.reg-row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 6px 4px; background: transparent; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.reg-row:disabled { cursor: default; }
+.reg-row .main { min-width: 0; }
+.reg-row .name { font-weight: 600; }
+.reg-row .badge { min-width: 78px; text-align: center; padding: 6px 10px; font-size: 0.9rem; }
+.reg-row:active { background: var(--primary-soft); }
+.sticky-save { position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 6px); background: var(--surface); padding: 8px 0; margin-top: 8px; display: flex; gap: 8px; z-index: 5; }
+@media (min-width: 900px) { .sticky-save { bottom: 0; } }
+.sticky-save .btn { flex: 1; }
+
+.grid-wrap { max-width: 100%; }
+.sticky-col { position: sticky; left: 0; background: var(--surface); z-index: 1; min-width: 118px; max-width: 150px; box-shadow: 1px 0 0 var(--line); }
+.mark-grid th, .results-sheet th { white-space: nowrap; }
+.mark-in { width: 72px; min-height: 44px; text-align: right; padding: 4px 8px; }
+.mark-in.changed { border-color: var(--primary); background: var(--primary-soft); }
+.mark-in.invalid { border-color: var(--owed); background: var(--owed-soft); }
+.results-sheet td, .results-sheet th { padding: 8px 8px; }
+.results-sheet tr.foot td { background: var(--bg); }
+input.cell { min-height: 40px; min-width: 56px; padding: 4px 6px; }
+.chart { width: 100%; max-width: 520px; height: auto; display: block; margin-bottom: 8px; }
+textarea { font: inherit; }
+
+/* report cards: A4, one pupil per page */
+.report-card { background: #fff; border: 1px solid var(--line); max-width: 210mm; margin: 0 auto 16px; padding: 12mm; page: card; font-size: 0.95rem; }
+.rc-head { display: flex; gap: 12px; align-items: center; justify-content: center; text-align: center; margin-bottom: 8px; }
+.rc-head h1 { margin: 0; font-size: 1.5rem; }
+.rc-logo { height: 64px; width: auto; }
+.rc-motto { font-style: italic; color: var(--muted); }
+.rc-title { margin-top: 4px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.rc-pupil { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; border: 1px solid var(--line); padding: 8px; margin: 8px 0; }
+.rc-table { margin: 8px 0; }
+.rc-table th, .rc-table td { border: 1px solid var(--line); padding: 5px 7px; }
+.rc-table th { background: #F3F4F6; color: var(--text); }
+.rc-overall { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 8px; border: 1px solid var(--line); margin: 8px 0; }
+.rc-comment { border-bottom: 1px solid var(--line); padding: 6px 0; min-height: 44px; }
+.rc-meta { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0; flex-wrap: wrap; }
+.rc-sign { display: flex; gap: 24px; margin-top: 34px; }
+.rc-sign > div { flex: 1; text-align: center; font-size: 0.85rem; }
+.rc-sign .line { border-top: 1px solid #000; margin-bottom: 4px; }
+.rc-foot { margin-top: 10px; text-align: center; }
+.letter { font-size: 1rem; line-height: 1.6; }
+@page card { size: A4; margin: 12mm; }
+@media print {
+  .report-card { border: 0; padding: 0; margin: 0; max-width: none; break-after: page; page-break-after: always; }
+  .report-card:last-child { break-after: auto; page-break-after: auto; }
+  .sticky-save { display: none !important; }
+}
+@media (max-width: 599px) { .report-card { padding: 8px; font-size: 0.85rem; overflow-x: auto; } .rc-pupil { grid-template-columns: 1fr; } }

@@ -1,0 +1,157 @@
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { api, ApiError } from '../api';
+import { useAuth } from '../auth';
+import { Banner, Empty, Field, Loading, useCachedLoad, useLoad } from '../ui';
+import { fmtDate } from '../format';
+
+/** Bars for the subject means. Plain SVG. Blue bars with the value written on each, and an orange dashed line for the class mean. */
+export function MeansChart({ subjects, classMean }: { subjects: { name: string; mean: number | null }[]; classMean: number | null }) {
+  const rows = subjects.filter((s) => s.mean !== null);
+  const rowH = 26, left = 112, right = 40, w = 360, h = rows.length * rowH + 28;
+  const x = (v: number) => left + ((w - left - right) * v) / 100;
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Subject means, from ${rows.map((r) => `${r.name} ${r.mean}%`).join(', ')}${classMean !== null ? `. Class mean ${classMean}%` : ''}`} className="chart">
+      {[0, 50, 100].map((t) => <g key={t}><line x1={x(t)} x2={x(t)} y1={4} y2={h - 22} stroke="#D1D5DB" strokeWidth={1} /><text x={x(t)} y={h - 8} fontSize={10} textAnchor="middle" fill="#5B6472">{t}</text></g>)}
+      {rows.map((s, i) => (
+        <g key={s.name} transform={`translate(0 ${6 + i * rowH})`}>
+          <text x={left - 6} y={14} fontSize={11} textAnchor="end" fill="#111827">{s.name.length > 17 ? `${s.name.slice(0, 16)}...` : s.name}</text>
+          <rect x={left} y={3} width={Math.max(1, x(s.mean as number) - left)} height={16} rx={3} fill="#1F3A8A" />
+          <text x={x(s.mean as number) + 4} y={15} fontSize={11} fontWeight={700} fill="#111827">{s.mean}</text>
+        </g>
+      ))}
+      {classMean !== null && <g>
+        <line x1={x(classMean)} x2={x(classMean)} y1={2} y2={h - 22} stroke="#D55E00" strokeWidth={2} strokeDasharray="5 3" />
+        <text x={x(classMean)} y={h - 8} fontSize={10} textAnchor="middle" fontWeight={700} fill="#D55E00">class {classMean}</text>
+      </g>}
+    </svg>
+  );
+}
+
+const chg = (n: number | null) => (n === null ? '' : n > 0 ? `+${n}` : String(n));
+
+export default function Results() {
+  const { labels } = useAuth();
+  const [sp, setSp] = useSearchParams();
+  const classes = useCachedLoad('/my-classes');
+  const terms = useLoad('/terms');
+  const streams: any[] = classes.data?.streams ?? [];
+  const streamId = sp.get('stream_id') ?? '';
+  const termId = sp.get('term_id') ?? '';
+  useEffect(() => { if (!streamId && streams.length) setSp({ stream_id: streams.find((s) => s.is_class_teacher)?.id ?? streams[0].id }, { replace: true }); }, [streams, streamId, setSp]);
+  const set = (k: string, v: string) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
+  const { data, error, loading, reload } = useCachedLoad(streamId ? `/results?stream_id=${streamId}${termId ? `&term_id=${termId}` : ''}` : null);
+
+  return (
+    <div className="stack">
+      <h1 style={{ marginBottom: 0 }}>Results</h1>
+      <div className="card form no-print">
+        <Field label={labels.class}><select value={streamId} onChange={(e) => set('stream_id', e.target.value)}>
+          {streams.map((s) => <option key={s.id} value={s.id}>{s.class_name} {s.name} ({s.campus_name})</option>)}</select></Field>
+        <Field label={labels.term}><select value={termId || data?.term.id || ''} onChange={(e) => set('term_id', e.target.value)}>
+          {terms.data?.terms.map((t: any) => <option key={t.id} value={t.id}>{labels.term} {t.number}, {t.year_name}{t.is_current ? ' (current)' : ''}</option>)}</select></Field>
+      </div>
+      {classes.loading || (loading && !data) ? <Loading /> : null}
+      <Banner>{error || classes.error}</Banner>
+      {streams.length === 0 && !classes.loading && <Empty>No classes to show.</Empty>}
+      {data && <Sheet data={data} reload={reload} labels={labels} />}
+    </div>
+  );
+}
+
+function Sheet({ data, reload, labels }: { data: any; reload: () => void; labels: { term: string; class: string } }) {
+  const pointsOn = data.scheme?.ranking_method === 'best_six_points';
+  const hasPrev = !!data.prev_term;
+  const cardsUrl = `/report-cards?stream_id=${data.stream.id}&term_id=${data.term.id}`;
+  return (
+    <>
+      <div className="card">
+        <div className="row between">
+          <div><h2 style={{ marginBottom: 2 }}>{data.stream.class_name} {data.stream.name}, {labels.term} {data.term.number}</h2>
+            <div className="muted small">{data.term.year_name} &middot; {fmtDate(data.term.start_date)} to {fmtDate(data.term.end_date)}</div></div>
+          <Link className="btn" to={cardsUrl}>Report cards</Link>
+        </div>
+        <div className="grid" style={{ marginTop: 10 }}>
+          <div className="stat"><div className="label">Class mean</div><div className="value">{data.class_mean ?? '-'}{data.class_mean !== null ? '%' : ''}</div>
+            {data.class_change !== null && <div className={`small ${data.class_change >= 0 ? 'paid' : 'owed'}`}>{chg(data.class_change)} since last {labels.term.toLowerCase()}</div>}</div>
+          <div className="stat"><div className="label">Pupils with a position</div><div className="value">{data.ranked} of {data.pupils.length}</div></div>
+          <div className="stat"><div className="label">Ranked by</div><div className="small"><strong>{pointsOn ? `best ${data.scheme.best_n} subjects' points (lower is better)` : 'average percent'}</strong><br />{data.scheme?.name ?? 'No grading scheme chosen'}</div></div>
+        </div>
+      </div>
+
+      {data.subjects.length === 0 ? <div className="card"><Empty>No marks entered yet for this {labels.term.toLowerCase()}.</Empty></div> : <>
+        <div className="card">
+          <h2>Subject means</h2>
+          <MeansChart subjects={data.subjects} classMean={data.class_mean} />
+          <div className="table-wrap"><table>
+            <thead><tr><th>Subject</th><th className="num">Mean</th>{hasPrev && <th className="num">Change</th>}<th>Teacher</th></tr></thead>
+            <tbody>{data.subjects.map((s: any) => <tr key={s.id}><td>{s.name}</td><td className="num">{s.mean}%</td>{hasPrev && <td className={`num ${s.change === null ? '' : s.change >= 0 ? 'paid' : 'owed'}`}>{chg(s.change)}</td>}<td className="small muted">{s.teacher_name ?? ''}</td></tr>)}</tbody>
+          </table></div>
+        </div>
+
+        <div className="card">
+          <h2>Results sheet</h2>
+          <p className="muted small">Each subject shows the percentage and grade. Pupils with the same result share a position (1, 2, 2, 4).</p>
+          <div className="table-wrap grid-wrap"><table className="results-sheet">
+            <thead><tr>
+              <th className="sticky-col">Pupil</th>
+              {data.subjects.map((s: any) => <th key={s.id} className="num" title={s.name}>{s.code ?? s.name.slice(0, 4)}</th>)}
+              <th className="num">Average</th>{pointsOn && <th className="num">Points</th>}<th className="num">Position</th>{hasPrev && <th className="num">Change</th>}
+            </tr></thead>
+            <tbody>
+              {data.pupils.map((p: any) => (
+                <tr key={p.id}>
+                  <td className="sticky-col"><Link to={`/pupils/${p.id}`} className="name">{p.name}</Link></td>
+                  {data.subjects.map((s: any) => { const r = p.subjects[s.id]; return <td key={s.id} className="num">{r ? <>{r.percent}<span className="muted"> {r.grade ?? ''}</span></> : '-'}</td>; })}
+                  <td className="num"><strong>{p.average ?? '-'}</strong></td>
+                  {pointsOn && <td className="num"><strong>{p.points ?? '-'}</strong></td>}
+                  <td className="num"><strong>{p.position ?? '-'}</strong></td>
+                  {hasPrev && <td className={`num ${p.change === null ? '' : p.change >= 0 ? 'paid' : 'owed'}`}>{chg(p.change)}</td>}
+                </tr>
+              ))}
+              <tr className="foot"><td className="sticky-col"><strong>Subject mean</strong></td>
+                {data.subjects.map((s: any) => <td key={s.id} className="num"><strong>{s.mean}</strong></td>)}
+                <td className="num"><strong>{data.class_mean ?? ''}</strong></td>{pointsOn && <td />}<td />{hasPrev && <td className="num">{chg(data.class_change)}</td>}</tr>
+            </tbody>
+          </table></div>
+          {pointsOn && <p className="muted small">Points: the best {data.scheme.best_n} subjects added up; a lower total is better. A pupil needs {data.scheme.best_n} subjects{data.scheme.compulsory_subject_id ? ' including the compulsory subject' : ''} to get a position.</p>}
+        </div>
+
+        <Comments data={data} reload={reload} />
+      </>}
+    </>
+  );
+}
+
+function Comments({ data, reload }: { data: any; reload: () => void }) {
+  const canCt = data.can_comment_class_teacher, canHead = data.can_comment_head;
+  const [open, setOpen] = useState(false);
+  if (!canCt && !canHead) return null;
+  return (
+    <div className="card">
+      <div className="row between"><h2 style={{ marginBottom: 0 }}>Report card comments</h2><button className="btn secondary small" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Write comments'}</button></div>
+      <p className="muted small">{canCt ? 'You write the class teacher\'s comment.' : ''} {canHead ? 'You write the head teacher\'s comment.' : ''}</p>
+      {open && data.pupils.map((p: any) => <CommentRow key={p.id} p={p} termId={data.term.id} canCt={canCt} canHead={canHead} onSaved={reload} />)}
+    </div>
+  );
+}
+function CommentRow({ p, termId, canCt, canHead, onSaved }: { p: any; termId: string; canCt: boolean; canHead: boolean; onSaved: () => void }) {
+  const [ct, setCt] = useState(p.class_teacher_comment ?? '');
+  const [hd, setHd] = useState(p.head_comment ?? '');
+  const [msg, setMsg] = useState('');
+  const dirty = (canCt && ct !== (p.class_teacher_comment ?? '')) || (canHead && hd !== (p.head_comment ?? ''));
+  const save = async () => {
+    try {
+      await api('/report-comments', { method: 'PUT', body: { pupil_id: p.id, term_id: termId, ...(canCt ? { class_teacher_comment: ct } : {}), ...(canHead ? { head_comment: hd } : {}) } });
+      setMsg('Saved'); onSaved();
+    } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not save'); }
+  };
+  return (
+    <div className="crow">
+      <div className="l1"><span>{p.name}</span><span className="small muted">{msg}</span></div>
+      {canCt && <Field label="Class teacher's comment"><textarea rows={2} maxLength={400} value={ct} onChange={(e) => { setCt(e.target.value); setMsg(''); }} /></Field>}
+      {canHead && <Field label="Head teacher's comment"><textarea rows={2} maxLength={400} value={hd} onChange={(e) => { setHd(e.target.value); setMsg(''); }} /></Field>}
+      <button className="btn secondary small" style={{ marginTop: 6 }} disabled={!dirty} onClick={save}>Save comment</button>
+    </div>
+  );
+}

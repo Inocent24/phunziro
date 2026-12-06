@@ -22,7 +22,7 @@ export default defineConfig({
       manifest: {
         name: 'Centalis School',
         short_name: 'Centalis',
-        description: 'School management: pupils and fees',
+        description: 'School management: pupils, fees, attendance and results',
         theme_color: themeColor,
         background_color: '#F3F4F6',
         display: 'standalone',
