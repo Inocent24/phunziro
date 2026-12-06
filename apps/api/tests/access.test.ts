@@ -63,6 +63,14 @@ describe('login and roles', () => {
 });
 
 describe('campus scoping', () => {
+  it('opening a pupil from another campus is still a 404, but says which campus and carries a code', async () => {
+    const b1 = await as(PHONES.bursar1);
+    const r = await b1.get(`/api/pupils/${w.pupils.z}`);
+    expect(r.status).toBe(404);
+    expect(r.body.code).toBe('other_campus');
+    expect(r.body.error).toMatch(/campus\. Ask the owner/);
+    expect((await b1.get('/api/pupils/00000000-0000-4000-8000-000000000000')).body.error).toBe('Pupil not found');
+  });
   it('a campus-1 bursar cannot list, read or pay for a campus-2 pupil', async () => {
     const b1 = await as(PHONES.bursar1);
     const list = (await b1.get('/api/pupils?status=all')).body.pupils.map((p: any) => p.id);

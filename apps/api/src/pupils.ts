@@ -23,7 +23,14 @@ export async function loadPupil(req: Request, id: string, db: Pool | PoolClient 
   const r = await db.query(
     `SELECT ${PUPIL_SELECT} FROM ${PUPIL_FROM} WHERE p.id=$1 AND p.school_id=$2 AND ($3::uuid IS NULL OR p.campus_id=$3) AND ${teacherStreamSql('$4', '$5')} ${forUpdate ? 'FOR UPDATE OF p' : ''}`,
     [id, req.user!.school_id, scope, teacherScope && req.user!.role === 'teacher', req.user!.id]);
-  if (!r.rows[0]) throw new HttpError(404, 'Pupil not found');
+  if (!r.rows[0]) {
+    // Still a 404, but a bursar or head who opens a pupil from another campus is told why, so the screen is not a dead end.
+    if (scope) {
+      const o = (await db.query('SELECT c.name FROM pupils p JOIN campuses c ON c.id=p.campus_id WHERE p.id=$1 AND p.school_id=$2 AND p.campus_id<>$3', [id, req.user!.school_id, scope])).rows[0];
+      if (o) throw new HttpError(404, `This pupil is on the ${o.name} campus. Ask the owner.`, { code: 'other_campus', campus_name: o.name });
+    }
+    throw new HttpError(404, 'Pupil not found');
+  }
   return r.rows[0];
 }
 
