@@ -49,10 +49,17 @@ export function reportRoutes() {
       [term.id, sheet.pupils.map((p) => p.id)])).rows;
     const by = new Map(comments.map((c) => [c.pupil_id, c]));
     const school = await schoolInfo(req.user!.school_id);
+    // the same report-card hold applies here: for non-admins, a pupil with unpaid fees shows no marks, grade or position
+    const held = isAdmin(req) || !school.hold_reports_until_fees_cleared || !(await feesOn(req.user!.school_id))
+      ? new Set<string>()
+      : new Set((await pool.query('SELECT pupil_id FROM pupil_balances WHERE pupil_id = ANY($1::uuid[]) AND charges - paid > 0', [sheet.pupils.map((p) => p.id)])).rows.map((x) => x.pupil_id as string));
     res.json({
       ...sheet, labels: { term: school.term_label, class: school.class_label },
       can_comment_class_teacher: access === 'class_teacher', can_comment_head: isAdmin(req),
-      pupils: sheet.pupils.map((p) => ({ ...p, class_teacher_comment: by.get(p.id)?.class_teacher_comment ?? null, head_comment: by.get(p.id)?.head_comment ?? null })),
+      pupils: sheet.pupils.map((p) => held.has(p.id)
+        ? { id: p.id, admission_no: p.admission_no, name: p.name, status: p.status, held: true, subjects: {}, total: null, average: null, points: null, position: null,
+            prev_average: null, change: null, attendance: p.attendance, class_teacher_comment: null, head_comment: null }
+        : { ...p, held: false, class_teacher_comment: by.get(p.id)?.class_teacher_comment ?? null, head_comment: by.get(p.id)?.head_comment ?? null }),
     });
   });
 
@@ -87,7 +94,7 @@ export function reportRoutes() {
     const term = await loadTerm(sid, q.term_id);
     let streamId = q.stream_id;
     if (!streamId) {
-      const p = await loadPupil(req, q.pupil_id!);
+      const p = await loadPupil(req, q.pupil_id!, pool, false, false); // the stream check below decides what a teacher may see
       streamId = (await streamInTerm(p.id, term)) ?? p.stream_id;
     }
     const { stream } = await assertStreamAccess(req, streamId!);

@@ -89,7 +89,8 @@ describe('campus scoping', () => {
     expect((await b2.post(`/api/payments/${p.body.payment.id}/void`).send({ reason: 'not mine' })).status).toBe(404);
     expect((await b2.get(`/api/payments/${p.body.payment.id}`)).status).toBe(404);
   });
-  it('a teacher reads class lists of their campus but never sees fees', async () => {
+  it('a teacher reads class lists of their own classes but never sees fees', async () => {
+    await pool.query('UPDATE streams SET class_teacher_id=$2 WHERE id=$1', [w.streams.c1f1, w.users.teacher1]);
     const t = await as(PHONES.teacher1);
     const list = (await t.get('/api/pupils')).body.pupils;
     expect(list).toHaveLength(2);

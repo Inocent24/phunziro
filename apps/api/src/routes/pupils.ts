@@ -6,7 +6,7 @@ import { campusScope, requireRole } from '../auth';
 import { malawiPhone } from '../phone';
 import { HttpError, todayStr } from '../util';
 import { dateStr, emptyToUndef, optText, tx, uuid } from '../http';
-import { guardiansOf, loadPupil, PUPIL_FROM, PUPIL_SELECT, replaceGuardians, usableStream } from '../pupils';
+import { guardiansOf, loadPupil, PUPIL_FROM, PUPIL_SELECT, replaceGuardians, teacherStreamSql, usableStream } from '../pupils';
 
 const guardian = z.object({
   name: z.string().trim().min(2).max(120),
@@ -50,8 +50,9 @@ export function pupilRoutes() {
     const status = q.status ?? 'active';
     const where = `p.school_id=$1 AND ($2::uuid IS NULL OR p.campus_id=$2) AND ($3::uuid IS NULL OR s.class_id=$3) AND ($4::uuid IS NULL OR p.stream_id=$4)
       AND ($5 = 'all' OR p.status=$5)
-      AND ($6::text = '' OR position(lower($6) in lower(p.first_name || ' ' || p.last_name)) > 0 OR position(lower($6) in lower(p.admission_no)) > 0)`;
-    const params = [req.user!.school_id, scope, q.class_id ?? null, q.stream_id ?? null, status, q.q ?? ''];
+      AND ($6::text = '' OR position(lower($6) in lower(p.first_name || ' ' || p.last_name)) > 0 OR position(lower($6) in lower(p.admission_no)) > 0)
+      AND ${teacherStreamSql('$7', '$8')}`;
+    const params = [req.user!.school_id, scope, q.class_id ?? null, q.stream_id ?? null, status, q.q ?? '', req.user!.role === 'teacher', req.user!.id];
     const total = (await pool.query(`SELECT COUNT(*)::int AS n FROM ${PUPIL_FROM} WHERE ${where}`, params)).rows[0].n;
     const rows = (await pool.query(
       `SELECT ${PUPIL_SELECT}, g.name AS guardian_name, g.phone AS guardian_phone
@@ -123,6 +124,8 @@ export function pupilRoutes() {
     await tx(async (c) => {
       const cur = await loadPupil(req, id, c, true);
       const stream = await usableStream(req, b.stream_id, c);
+      // the move is dated in school time (Africa/Blantyre), not in the database's time zone
+      await c.query(`SELECT set_config('app.today', $1, true)`, [todayStr()]);
       await c.query('UPDATE pupils SET stream_id=$2, campus_id=$3 WHERE id=$1', [id, b.stream_id, stream.campus_id]);
       await audit(c, req.user!.school_id, req.user!.id, 'pupil.move', 'pupil', id,
         { stream_id: cur.stream_id, campus_id: cur.campus_id }, { stream_id: b.stream_id, campus_id: stream.campus_id });

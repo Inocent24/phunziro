@@ -10,12 +10,19 @@ export const PUPIL_SELECT = `
 export const PUPIL_FROM = `
   pupils p JOIN streams s ON s.id = p.stream_id JOIN classes c ON c.id = s.class_id JOIN campuses cp ON cp.id = p.campus_id`;
 
-/** One pupil, only if it is in the user's school AND (for non-owners) in the user's campus. Otherwise 404, so other campuses stay invisible. */
-export async function loadPupil(req: Request, id: string, db: Pool | PoolClient = pool, forUpdate = false) {
+/** SQL (uses the PUPIL_FROM aliases s, p) that limits a teacher to streams they class-teach or teach a subject in. `$n` = teacher flag, `$m` = user id. */
+export const teacherStreamSql = (flag: string, uid: string) =>
+  `(NOT ${flag}::boolean OR s.class_teacher_id=${uid} OR EXISTS (SELECT 1 FROM stream_subjects tss WHERE tss.stream_id=s.id AND tss.teacher_id=${uid}))`;
+
+/**
+ * One pupil, only if it is in the user's school AND (for non-owners) in the user's campus. A teacher also needs to teach the pupil's
+ * stream. Otherwise 404, so other campuses and classes stay invisible. `teacherScope=false` is for callers that check the stream themselves.
+ */
+export async function loadPupil(req: Request, id: string, db: Pool | PoolClient = pool, forUpdate = false, teacherScope = true) {
   const scope = campusScope(req);
   const r = await db.query(
-    `SELECT ${PUPIL_SELECT} FROM ${PUPIL_FROM} WHERE p.id=$1 AND p.school_id=$2 AND ($3::uuid IS NULL OR p.campus_id=$3) ${forUpdate ? 'FOR UPDATE OF p' : ''}`,
-    [id, req.user!.school_id, scope]);
+    `SELECT ${PUPIL_SELECT} FROM ${PUPIL_FROM} WHERE p.id=$1 AND p.school_id=$2 AND ($3::uuid IS NULL OR p.campus_id=$3) AND ${teacherStreamSql('$4', '$5')} ${forUpdate ? 'FOR UPDATE OF p' : ''}`,
+    [id, req.user!.school_id, scope, teacherScope && req.user!.role === 'teacher', req.user!.id]);
   if (!r.rows[0]) throw new HttpError(404, 'Pupil not found');
   return r.rows[0];
 }
