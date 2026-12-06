@@ -30,9 +30,14 @@ export function createApp(opts: { rateLimit?: boolean } = {}) {
   app.set('trust proxy', config.trustProxy);
   app.use(helmet());
   app.get('/api/health', (_req, res) => { res.json({ ok: true }); });
-  // the statement import takes a CSV of up to 2 MB inside the JSON body; every other route stays at 100 kb
-  app.use('/api/import', express.json({ limit: '2.5mb' }));
-  app.use(express.json({ limit: '100kb' }));
+  // every route parses at 100 kb, except the statement import: it takes a CSV of up to 2 MB inside the JSON body,
+  // and gets its bigger limit only after authenticate has passed (see api.use('/import', ...) below), so an
+  // anonymous request can never make the server parse 2.5 MB
+  const json100kb = express.json({ limit: '100kb' });
+  app.use((req, res, next) => {
+    const p = req.path.toLowerCase();
+    return p === '/api/import' || p.startsWith('/api/import/') ? next() : json100kb(req, res, next);
+  });
   app.use(cookieParser());
 
   const api = express.Router();
@@ -49,6 +54,7 @@ export function createApp(opts: { rateLimit?: boolean } = {}) {
   api.use(publicAuthRoutes(opts));
   api.use(demoRoutes(opts));
   api.use((req, res, next) => (req.path === '/auth/login' || req.path === '/auth/logout' || req.path.startsWith('/demo/') ? next() : authenticate(req, res, next)));
+  api.use('/import', express.json({ limit: '2.5mb' }));
   api.use(sessionRoutes());
   api.use(settingsRoutes());
   api.use(staffRoutes());

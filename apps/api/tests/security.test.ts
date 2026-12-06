@@ -303,3 +303,27 @@ describe('L6: report-card logo', () => {
     expect((await o.post('/api/report-templates').send({ name: 'Mine', config: cfg('/logo.png') })).status).toBe(201);
   });
 });
+
+describe('body size limits: the 2.5 MB import parser runs only after login', () => {
+  it('an unauthenticated import request with a ~1 MB body gets 401 and is never parsed', async () => {
+    const send = (n: number) => request(app).post('/api/import/parse').set('Content-Type', 'application/json').send(JSON.stringify({ csv: 'x'.repeat(n) }));
+    expect((await send(300_000)).status).toBe(401); // not 413 (the 100 kb parser skips /api/import) and not 400/200 (nothing was parsed)
+    // the server answers 401 without reading the body, so a client still writing 1 MB may see the socket close first
+    const big: any = await send(1_000_000).then((r) => r, (e) => e);
+    if (big.status !== undefined) expect(big.status).toBe(401);
+    else expect(['EPIPE', 'ECONNRESET']).toContain(big.code);
+  });
+  it('a logged-in finance user can post an import body over 100 kb, while other routes still refuse it', async () => {
+    const o = await as(PHONES.owner);
+    const csv = 'Date,Amount,Ref,Txn\n' + '2026-11-01,1000,reference-number-0000000000000000,txn-0000000000000000\n'.repeat(3000); // ~200 kb
+    const ok = await o.post('/api/import/parse').send({ csv });
+    expect(ok.status).not.toBe(413);
+    expect(ok.status).toBe(200);
+    const tooBig = await o.post('/api/pupils').send({ notes: 'x'.repeat(200_000) });
+    expect(tooBig.status).toBe(413);
+    expect(tooBig.body.error).toBe('Request too large');
+    const bad = await o.post('/api/import/parse').set('Content-Type', 'application/json').send('{not json');
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toBe('Invalid JSON');
+  });
+});
