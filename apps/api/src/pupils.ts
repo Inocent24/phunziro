@@ -36,20 +36,23 @@ export async function loadPupil(req: Request, id: string, db: Pool | PoolClient 
 
 export async function guardiansOf(pupilId: string, db: Pool | PoolClient = pool) {
   return (await db.query(
-    `SELECT g.id, g.name, g.phone, g.relationship, pg.is_primary FROM pupil_guardians pg JOIN guardians g ON g.id = pg.guardian_id
+    `SELECT g.id, g.name, g.phone, g.relationship, g.has_whatsapp, g.messages_opt_out, pg.is_primary FROM pupil_guardians pg JOIN guardians g ON g.id = pg.guardian_id
      WHERE pg.pupil_id=$1 ORDER BY pg.is_primary DESC, g.created_at`, [pupilId])).rows;
 }
 
-export type GuardianInput = { name: string; phone: string; relationship?: string; is_primary?: boolean };
+export type GuardianInput = { name: string; phone: string; relationship?: string; is_primary?: boolean; has_whatsapp?: boolean; messages_opt_out?: boolean };
 
 export async function replaceGuardians(c: PoolClient, schoolId: string, pupilId: string, list: GuardianInput[]) {
-  const old = (await c.query('SELECT guardian_id FROM pupil_guardians WHERE pupil_id=$1', [pupilId])).rows.map((r) => r.guardian_id);
+  const oldRows = (await c.query('SELECT g.id, g.phone, g.has_whatsapp, g.messages_opt_out FROM pupil_guardians pg JOIN guardians g ON g.id=pg.guardian_id WHERE pg.pupil_id=$1', [pupilId])).rows;
+  const old = oldRows.map((r) => r.id);
+  // a caller that does not mention the message flags keeps what the same phone number had before (an opt-out must never be lost by an edit)
+  const prior = new Map(oldRows.map((r) => [r.phone, r]));
   await c.query('DELETE FROM pupil_guardians WHERE pupil_id=$1', [pupilId]);
   if (old.length) await c.query('DELETE FROM guardians WHERE id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM pupil_guardians x WHERE x.guardian_id = guardians.id)', [old]);
   const primaryIdx = Math.max(0, list.findIndex((g) => g.is_primary));
   for (const [i, g] of list.entries()) {
-    const gid = (await c.query('INSERT INTO guardians(school_id, name, phone, relationship) VALUES ($1,$2,$3,$4) RETURNING id',
-      [schoolId, g.name, g.phone, g.relationship ?? null])).rows[0].id;
+    const gid = (await c.query('INSERT INTO guardians(school_id, name, phone, relationship, has_whatsapp, messages_opt_out) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
+      [schoolId, g.name, g.phone, g.relationship ?? null, g.has_whatsapp ?? prior.get(g.phone)?.has_whatsapp ?? false, g.messages_opt_out ?? prior.get(g.phone)?.messages_opt_out ?? false])).rows[0].id;
     await c.query('INSERT INTO pupil_guardians(pupil_id, guardian_id, is_primary) VALUES ($1,$2,$3)', [pupilId, gid, i === primaryIdx]);
   }
 }

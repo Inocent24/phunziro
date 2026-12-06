@@ -4,10 +4,13 @@ import { pool } from '../db';
 import { audit } from '../audit';
 import { campusScope, requireModule, requireRole } from '../auth';
 import { HttpError, todayStr } from '../util';
+import { config } from '../config';
 import { dateStr, emptyToUndef, money, optText, tx, uuid } from '../http';
 import { loadPupil } from '../pupils';
 import { billTerm, regenerateBill } from '../billing';
 import { recordPayment, voidPayment } from '../payments';
+import { queueReceipt } from '../messages/service';
+import { instalmentsDue } from '../messages/instalments';
 
 const METHODS = ['cash', 'bank', 'airtel_money', 'tnm_mpamba'] as const;
 const finance = [requireRole('owner', 'head', 'bursar'), requireModule('fees')];
@@ -211,6 +214,7 @@ export function feeRoutes() {
       schoolId: req.user!.school_id, campusId: pupil.campus_id, pupilId: id, termId, amount: b.amount, method: b.method,
       reference: b.reference, paidOn: b.paid_on ?? today, userId: req.user!.id, clientId: b.client_id,
     }));
+    if (!replay) await queueReceipt(req.user!.school_id, payment.id, req.user!.id); // after the commit; a message problem never undoes a payment
     res.status(replay ? 200 : 201).json({ payment });
   });
   r.get('/payments', ...finance, async (req, res) => {
@@ -254,6 +258,7 @@ export function feeRoutes() {
   r.get('/reports/defaulters', ...finance, async (req, res) => {
     const q = z.object({
       campus_id: z.preprocess(emptyToUndef, uuid.optional()), class_id: z.preprocess(emptyToUndef, uuid.optional()), stream_id: z.preprocess(emptyToUndef, uuid.optional()),
+      min_balance: z.coerce.number().int().min(1).max(config.maxMoney).default(1),
     }).parse(req.query);
     const scope = campusScope(req, q.campus_id ?? null);
     const rows = (await pool.query(
@@ -263,9 +268,13 @@ export function feeRoutes() {
        JOIN pupil_balances b ON b.pupil_id=p.id
        LEFT JOIN LATERAL (SELECT g.name, g.phone FROM pupil_guardians pg JOIN guardians g ON g.id=pg.guardian_id WHERE pg.pupil_id=p.id ORDER BY pg.is_primary DESC, g.created_at LIMIT 1) g ON true
        WHERE p.school_id=$1 AND p.status='active' AND ($2::uuid IS NULL OR p.campus_id=$2) AND ($3::uuid IS NULL OR s.class_id=$3)
-         AND ($4::uuid IS NULL OR p.stream_id=$4) AND b.charges - b.paid > 0
+         AND ($4::uuid IS NULL OR p.stream_id=$4) AND b.charges - b.paid >= $5
        ORDER BY c.sort_order, s.name, (b.charges - b.paid) DESC`,
-      [req.user!.school_id, scope, q.class_id ?? null, q.stream_id ?? null])).rows;
+      [req.user!.school_id, scope, q.class_id ?? null, q.stream_id ?? null, q.min_balance])).rows;
+    // when the school has an instalment plan for this term, say which instalment each family is on
+    const cur = (await pool.query('SELECT id FROM terms WHERE school_id=$1 AND is_current', [req.user!.school_id])).rows[0];
+    const due = cur ? await instalmentsDue(pool, req.user!.school_id, cur.id, rows.map((x) => x.id)) : new Map();
+    for (const x of rows) x.instalment = due.get(x.id) ?? null;
     res.json({ defaulters: rows, total_owed: rows.reduce((s, x) => s + x.balance, 0) });
   });
   r.get('/reports/collections', ...finance, async (req, res) => {

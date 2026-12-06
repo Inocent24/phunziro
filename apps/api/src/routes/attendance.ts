@@ -9,6 +9,7 @@ import { dateStr, emptyToUndef, tx, uuid } from '../http';
 import { nowMs } from '../clock';
 import { attendanceCounts } from '../results';
 import { loadPupil } from '../pupils';
+import { queueAbsenceAlerts } from '../messages/service';
 import { assertStreamAccess, loadTerm, streamAccess, visibleStreamIds } from '../teaching';
 
 const STATUS = ['present', 'absent', 'late', 'excused'] as const;
@@ -65,6 +66,7 @@ export async function applyAttendance(req: Request, rows: z.infer<typeof row>[],
   if (strict && rejected.length) throw new HttpError(rejected[0].status, rejected[0].error);
   let saved = 0, skipped = 0;
   const changes: unknown[] = [];
+  const absent = new Map<string, string[]>(); // date -> pupils saved as absent in this request
   await tx(async (c) => {
     for (const r of good) {
       const before = (await c.query('SELECT status FROM attendance WHERE pupil_id=$1 AND date=$2', [r.pupil_id, r.date])).rows[0]?.status ?? null;
@@ -77,6 +79,7 @@ export async function applyAttendance(req: Request, rows: z.infer<typeof row>[],
         [u.school_id, r.pupil_id, r.stream_id, r.date, r.status, r.client_uuid, capTs(r.client_ts), u.id]);
       if (res.rowCount) {
         saved++;
+        if (r.status === 'absent') absent.set(r.date, [...(absent.get(r.date) ?? []), r.pupil_id]);
         if (before !== r.status) changes.push({ pupil_id: r.pupil_id, date: r.date, before, after: r.status });
       } else skipped++;
     }
@@ -84,6 +87,8 @@ export async function applyAttendance(req: Request, rows: z.infer<typeof row>[],
       await audit(c, u.school_id, u.id, 'attendance.save', 'attendance', null, null, { saved, changed: changes.length, changes });
     }
   });
+  // after the register is committed; only for today, once per pupil per day, and never able to fail the save
+  for (const [date, ids] of absent) await queueAbsenceAlerts(u.school_id, ids, date, u.id);
   return { saved, skipped, rejected };
 }
 

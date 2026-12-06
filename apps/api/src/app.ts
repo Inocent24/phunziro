@@ -18,6 +18,11 @@ import { marksRoutes } from './routes/marks';
 import { gradingRoutes } from './routes/grading';
 import { reportRoutes } from './routes/reports';
 import { promotionRoutes } from './routes/promotion';
+import { messageRoutes } from './routes/messages';
+import { expenseRoutes } from './routes/expenses';
+import { importRoutes } from './routes/import';
+import { exportRoutes } from './routes/exports';
+import { dashboardRoutes } from './routes/dashboard';
 
 export function createApp(opts: { rateLimit?: boolean } = {}) {
   const app = express();
@@ -25,6 +30,8 @@ export function createApp(opts: { rateLimit?: boolean } = {}) {
   app.set('trust proxy', config.trustProxy);
   app.use(helmet());
   app.get('/api/health', (_req, res) => { res.json({ ok: true }); });
+  // the statement import takes a CSV of up to 2 MB inside the JSON body; every other route stays at 100 kb
+  app.use('/api/import', express.json({ limit: '2.5mb' }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 
@@ -54,6 +61,11 @@ export function createApp(opts: { rateLimit?: boolean } = {}) {
   api.use(gradingRoutes());
   api.use(reportRoutes());
   api.use(promotionRoutes());
+  api.use(messageRoutes());
+  api.use(expenseRoutes());
+  api.use(importRoutes());
+  api.use(exportRoutes());
+  api.use(dashboardRoutes());
   api.use((_req, _res, next) => next(new HttpError(404, 'Not found')));
   app.use('/api', api);
 

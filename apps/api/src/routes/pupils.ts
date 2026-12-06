@@ -13,6 +13,8 @@ const guardian = z.object({
   phone: malawiPhone,
   relationship: optText(40),
   is_primary: z.boolean().optional(),
+  has_whatsapp: z.boolean().optional(),
+  messages_opt_out: z.boolean().optional(),
 });
 const admissionNo = z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9\-\/]{0,19}$/, 'Admission number: letters, numbers, - or / (up to 20)');
 const pupilFields = {
