@@ -2,8 +2,15 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { Banner, LoadingTiles, useLoad } from '../ui';
 import { fmtDate, mk } from '../format';
+import Dashboard from './Dashboard';
 
 export default function Home() {
+  const { user } = useAuth();
+  return user!.role === 'owner' || user!.role === 'head' ? <Dashboard /> : <SimpleHome />;
+}
+
+/** Bursar and teacher Home, unchanged from before: fees figures for the bursar, shortcuts for both. */
+function SimpleHome() {
   const { user, term, canFees, labels, modules } = useAuth();
   const { data, error, loading } = useLoad('/home');
   const canWrite = user!.role === 'owner' || user!.role === 'head';

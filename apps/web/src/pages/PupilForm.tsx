@@ -6,8 +6,8 @@ import { Banner, Field, Loading, useAction, useLoad } from '../ui';
 import { phoneInputProps } from '../phone';
 import { todayLocal } from '../format';
 
-type G = { name: string; phone: string; relationship: string };
-const blankG = (): G => ({ name: '', phone: '', relationship: '' });
+type G = { name: string; phone: string; relationship: string; has_whatsapp: boolean; messages_opt_out: boolean };
+const blankG = (): G => ({ name: '', phone: '', relationship: '', has_whatsapp: false, messages_opt_out: false });
 
 export default function PupilForm() {
   const { id } = useParams();
@@ -22,15 +22,15 @@ export default function PupilForm() {
     const p = existing.data?.pupil;
     if (!p) return;
     setF({ admission_no: p.admission_no, first_name: p.first_name, last_name: p.last_name, sex: p.sex, date_of_birth: p.date_of_birth ?? '', stream_id: p.stream_id, admitted_on: p.admitted_on, notes: p.notes ?? '' });
-    setGs(existing.data.guardians.map((g: any) => ({ name: g.name, phone: g.phone, relationship: g.relationship ?? '' })));
+    setGs(existing.data.guardians.map((g: any) => ({ name: g.name, phone: g.phone, relationship: g.relationship ?? '', has_whatsapp: !!g.has_whatsapp, messages_opt_out: !!g.messages_opt_out })));
   }, [existing.data]);
   if (user!.role !== 'owner' && user!.role !== 'head') return <Banner>You are not allowed to add or edit pupils.</Banner>;
   if (id && existing.loading) return <Loading />;
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
-  const setG = (i: number, k: keyof G, v: string) => setGs(gs.map((g, j) => (j === i ? { ...g, [k]: v } : g)));
+  const setG = (i: number, k: keyof G, v: string | boolean) => setGs(gs.map((g, j) => (j === i ? { ...g, [k]: v } : g)));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const guardians = gs.map((g, i) => ({ name: g.name, phone: g.phone, relationship: g.relationship, is_primary: i === 0 }));
+    const guardians = gs.map((g, i) => ({ name: g.name, phone: g.phone, relationship: g.relationship, is_primary: i === 0, has_whatsapp: g.has_whatsapp, messages_opt_out: g.messages_opt_out }));
     const body: any = { first_name: f.first_name, last_name: f.last_name, sex: f.sex, date_of_birth: f.date_of_birth, notes: f.notes, admission_no: f.admission_no, guardians };
     if (!id) { body.stream_id = f.stream_id; body.admitted_on = f.admitted_on; }
     const r = await run(() => (id ? api(`/pupils/${id}`, { method: 'PATCH', body }) : api('/pupils', { body })));
@@ -60,6 +60,8 @@ export default function PupilForm() {
             <Field label="Name"><input required value={g.name} onChange={(e) => setG(i, 'name', e.target.value)} /></Field>
             <Field label="Phone"><input {...phoneInputProps('Enter a valid Malawi number, e.g. 0991 234 567')} value={g.phone} onChange={(e) => setG(i, 'phone', e.target.value)} /></Field>
             <Field label="Relationship"><input value={g.relationship} placeholder="Mother, Father, Uncle…" onChange={(e) => setG(i, 'relationship', e.target.value)} /></Field>
+            <label className="check"><input type="checkbox" checked={g.has_whatsapp} onChange={(e) => setG(i, 'has_whatsapp', e.target.checked)} /><span>Has WhatsApp</span></label>
+            <label className="check"><input type="checkbox" checked={g.messages_opt_out} onChange={(e) => setG(i, 'messages_opt_out', e.target.checked)} /><span>No messages (asked not to be contacted)</span></label>
             {gs.length > 1 && <button type="button" className="btn secondary small" onClick={() => setGs(gs.filter((_, j) => j !== i))}>Remove</button>}
           </div>
         ))}

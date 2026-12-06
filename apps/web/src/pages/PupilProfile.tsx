@@ -133,7 +133,7 @@ export default function PupilProfile() {
         {p.notes && <p className="small">{p.notes}</p>}
         <h3>Parents and guardians</h3>
         <ul className="list">
-          {guardians.map((g: any) => <li key={g.id}><div className="item"><div className="main"><div className="name">{g.name}{g.is_primary && <> <span className="badge">Main contact</span></>}</div>
+          {guardians.map((g: any) => <li key={g.id}><div className="item"><div className="main"><div className="name">{g.name}{g.is_primary && <> <span className="badge">Main contact</span></>}{g.has_whatsapp && <> <span className="badge paid">WhatsApp</span></>}{g.messages_opt_out && <> <span className="badge owed">No messages</span></>}</div>
             <div className="muted small">{g.relationship}</div></div><a className="tel" href={`tel:${g.phone}`}>{g.phone}</a></div></li>)}
         </ul>
       </Fold>

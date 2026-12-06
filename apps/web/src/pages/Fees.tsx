@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
@@ -7,21 +7,36 @@ import { fmtDate, fmtShort, fullName, methodLabel, mk } from '../format';
 import PayForm from './PayForm';
 import { useConnection } from '../offline';
 
-type Tab = 'payments' | 'structure' | 'bill' | 'defaulters' | 'collections';
+type Tab = 'payments' | 'structure' | 'bill' | 'defaulters' | 'collections' | 'expenses' | 'cashflow' | 'import' | 'instalments' | 'downloads';
+const FinanceMore = {
+  Expenses: lazy(() => import('./FeesMore').then((m) => ({ default: m.ExpensesTab }))),
+  CashFlow: lazy(() => import('./FeesMore').then((m) => ({ default: m.CashFlowTab }))),
+  Import: lazy(() => import('./FeesMore').then((m) => ({ default: m.ImportTab }))),
+  Instalments: lazy(() => import('./FeesMore').then((m) => ({ default: m.InstalmentsTab }))),
+  Downloads: lazy(() => import('./FeesMore').then((m) => ({ default: m.DownloadsTab }))),
+};
 
 export default function Fees() {
   const { term } = useAuth();
-  const [tab, setTab] = useTab<Tab>(['payments', 'structure', 'bill', 'defaulters', 'collections'], 'payments');
+  const [tab, setTab] = useTab<Tab>(['payments', 'structure', 'bill', 'defaulters', 'collections', 'expenses', 'cashflow', 'import', 'instalments', 'downloads'], 'payments');
   return (
     <div>
       <h1>Fees</h1>
       {!term && <Banner kind="info">No current term is set. Ask the owner to set one in Settings before billing or taking payments.</Banner>}
-      <Tabs value={tab} onChange={setTab} tabs={[['payments', 'Payments'], ['structure', 'Fee structure'], ['bill', 'Bill the term'], ['defaulters', 'Who owes'], ['collections', 'Collections']]} />
+      <Tabs value={tab} onChange={setTab} tabs={[['payments', 'Payments'], ['structure', 'Fee structure'], ['bill', 'Bill the term'], ['defaulters', 'Who owes'], ['collections', 'Collections'],
+        ['expenses', 'Expenses'], ['cashflow', 'Cash flow'], ['import', 'Import statement'], ['instalments', 'Instalments'], ['downloads', 'Downloads']]} />
       {tab === 'payments' && <PaymentsTab />}
       {tab === 'structure' && <StructureTab />}
       {tab === 'bill' && <BillTab />}
       {tab === 'defaulters' && <DefaultersTab />}
       {tab === 'collections' && <CollectionsTab />}
+      <Suspense fallback={<Loading />}>
+        {tab === 'expenses' && <FinanceMore.Expenses />}
+        {tab === 'cashflow' && <FinanceMore.CashFlow />}
+        {tab === 'import' && <FinanceMore.Import />}
+        {tab === 'instalments' && <FinanceMore.Instalments />}
+        {tab === 'downloads' && <FinanceMore.Downloads />}
+      </Suspense>
     </div>
   );
 }
@@ -168,6 +183,8 @@ function DefaultersTab() {
   const [campus, setCampus] = useState('');
   const [cls, setCls] = useState('');
   const [stream, setStream] = useState('');
+  const [minBal, setMinBal] = useState('');
+  const { modules } = useAuth();
   const campuses = useLoad('/campuses');
   const classes = useLoad('/classes');
   const streams = useLoad(`/streams${campus ? `?campus_id=${campus}` : ''}`);
@@ -175,6 +192,7 @@ function DefaultersTab() {
   if (campus) qs.set('campus_id', campus);
   if (cls) qs.set('class_id', cls);
   if (stream) qs.set('stream_id', stream);
+  if (Number(minBal) > 0) qs.set('min_balance', String(Number(minBal.replace(/,/g, ''))));
   const d = useLoad(`/reports/defaulters?${qs}`);
   const campusName = campuses.data?.campuses.find((x: any) => x.id === campus)?.name;
   const className = classes.data?.classes.find((x: any) => x.id === cls)?.name;
@@ -185,29 +203,33 @@ function DefaultersTab() {
         ...(campus ? [{ label: campusName ?? 'Campus', clear: () => { setCampus(''); setStream(''); } }] : []),
         ...(cls ? [{ label: className ?? 'Class', clear: () => { setCls(''); setStream(''); } }] : []),
         ...(stream ? [{ label: streamName, clear: () => setStream('') }] : []),
+        ...(Number(minBal) > 0 ? [{ label: `At least ${mk(Number(minBal))}`, clear: () => setMinBal('') }] : []),
       ]}>
         {user!.role === 'owner' && <Field label="Campus"><select value={campus} onChange={(e) => { setCampus(e.target.value); setStream(''); }}><option value="">All</option>{campuses.data?.campuses.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
         <Field label="Class"><select value={cls} onChange={(e) => { setCls(e.target.value); setStream(''); }}><option value="">All</option>{classes.data?.classes.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
         <Field label="Stream"><select value={stream} onChange={(e) => setStream(e.target.value)}><option value="">All</option>{streams.data?.streams.filter((s: any) => !cls || s.class_id === cls).map((s: any) => <option key={s.id} value={s.id}>{s.class_name} {s.name}</option>)}</select></Field>
+        <Field label="Owes at least (MK)"><input inputMode="numeric" value={minBal} onChange={(e) => setMinBal(e.target.value.replace(/[^0-9]/g, ''))} placeholder="0" /></Field>
       </Filters>
       <Banner>{d.error}</Banner>
       <div className="card">
         {d.loading && !d.data ? <Loading /> : <>
           <div className="row between" style={{ marginBottom: 8 }}>
             <p style={{ margin: 0 }}><strong>{d.data?.defaulters.length}</strong> pupils owe a total of <strong className="owed">{mk(d.data?.total_owed ?? 0)}</strong></p>
-            <button className="btn secondary small no-print" onClick={() => window.print()}>Print list</button>
+            <div className="row no-print">{modules.messages && ['owner', 'head', 'bursar'].includes(user!.role) && <Link className="btn small" to={`/messages?${new URLSearchParams({ ...(campus ? { campus_id: campus } : {}), ...(cls ? { class_id: cls } : {}), ...(stream ? { stream_id: stream } : {}), ...(Number(minBal) > 0 ? { min: minBal } : {}) })}`}>Send reminders</Link>}
+            <button className="btn secondary small" onClick={() => window.print()}>Print list</button></div>
           </div>
           {d.data?.defaulters.length === 0 ? <Empty>Nobody owes anything.</Empty> : (
             <>
               <div className="table-wrap only-wide"><table><thead><tr><th>Pupil</th><th>Class</th><th>Parent phone</th><th className="num">Owes</th></tr></thead><tbody>
                 {d.data.defaulters.map((p: any) => (
                   <tr key={p.id}><td><Link to={`/pupils/${p.id}`}>{fullName(p)}</Link><div className="muted small">No. {p.admission_no}</div></td><td>{p.class_name} {p.stream_name}</td>
-                    <td>{p.guardian_phone ? <a className="tel" href={`tel:${p.guardian_phone}`}>{p.guardian_phone}</a> : ''}<div className="muted small">{p.guardian_name}</div></td><td className="num owed">{mk(p.balance)}</td></tr>
+                    <td>{p.guardian_phone ? <a className="tel" href={`tel:${p.guardian_phone}`}>{p.guardian_phone}</a> : ''}<div className="muted small">{p.guardian_name}</div></td><td className="num owed">{mk(p.balance)}{p.instalment && <div className="muted small">{p.instalment.text.replace(/\.$/, '')}</div>}</td></tr>
                 ))}</tbody></table></div>
               <div className="only-narrow">{d.data.defaulters.map((p: any) => (
                 <div className="crow" key={p.id}>
                   <div className="l1"><Link to={`/pupils/${p.id}`}>{fullName(p)}</Link><span className="owed">{mk(p.balance)}</span></div>
                   <div className="l2">{p.class_name} {p.stream_name} &middot; No. {p.admission_no}</div>
+                  {p.instalment && <div className="l2">{p.instalment.text.replace(/\.$/, '')}</div>}
                   <div className="l2">{p.guardian_name} {p.guardian_phone && <>&middot; <a className="tel" href={`tel:${p.guardian_phone}`}>{p.guardian_phone}</a></>}</div>
                 </div>))}</div>
             </>

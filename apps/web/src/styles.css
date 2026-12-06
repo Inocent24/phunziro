@@ -277,3 +277,26 @@ a.tel { display: inline-flex; align-items: center; min-height: var(--tap); }
 
 .linklike::after { content: ""; position: absolute; inset: -14px -6px; }
 .crow .l1 a { display: inline-flex; align-items: center; min-height: var(--tap); }
+
+/* ---- Phase 3: dashboard, messages, charts ---- */
+.dash { display: grid; gap: 12px; grid-template-columns: 1fr; align-items: start; }
+.dash > .card + .card { margin-top: 0; }
+@media (min-width: 900px) { .dash { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hbars { max-width: 100%; }
+.chart-track { fill: var(--disabled-bg); }
+.chart-bar-out { fill: var(--owed); }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; }
+.swatch.in { background: var(--primary); }
+.swatch.out { background: var(--owed); }
+.alerts h2 { margin-bottom: 4px; }
+.alert-row { padding: 10px 0 10px 12px; border-bottom: 1px solid var(--line); border-left: 4px solid var(--warn); margin-top: 6px; }
+.alert-row:last-child { border-bottom: 0; }
+.alert-row.owed { border-left-color: var(--owed); }
+.alert-title { font-weight: 600; }
+.alert-row a { display: inline-flex; align-items: center; min-height: var(--tap); }
+.campus-row { display: block; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: inherit; color: inherit; cursor: pointer; min-height: var(--tap); }
+.campus-row + .campus-row { margin-top: 8px; }
+.campus-row .l1 { display: flex; justify-content: space-between; gap: 10px; }
+.campus-figs { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--muted); margin-top: 2px; }
+.chip.on { background: var(--primary); color: var(--on-primary); }
+.bubble { background: var(--primary-soft); border-radius: 12px; padding: 10px 12px; margin-top: 6px; overflow-wrap: anywhere; }

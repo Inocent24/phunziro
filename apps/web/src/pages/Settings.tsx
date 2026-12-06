@@ -1,19 +1,22 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { Banner, Field, Loading, Tabs, useAction, useLoad, useTab } from '../ui';
 import { fmtDate, plural } from '../format';
 import { GradingTab, PromotionTab, SubjectsTab, TemplatesTab } from './SettingsMore';
+import MessagesSettingsTab from './SettingsMessages';
+const DownloadsPanel = lazy(() => import('./FeesMore').then((m) => ({ default: m.DownloadsPanel })));
 
-type Tab = 'school' | 'modules' | 'campuses' | 'terms' | 'classes' | 'subjects' | 'grading' | 'cards' | 'promotion';
+type Tab = 'school' | 'modules' | 'campuses' | 'terms' | 'classes' | 'subjects' | 'grading' | 'cards' | 'promotion' | 'messages' | 'data';
 
 export default function Settings() {
-  const { user, labels } = useAuth();
+  const { user, labels, modules } = useAuth();
   const isOwner = user!.role === 'owner';
   const tabs: [Tab, string][] = isOwner
     ? [['school', 'School'], ['modules', 'Modules'], ['campuses', 'Campuses'], ['terms', `${plural(labels.term)}`], ['classes', `${plural(labels.class)} and streams`],
-      ['subjects', 'Subjects and teachers'], ['grading', 'Grading'], ['cards', 'Report cards'], ['promotion', 'Year-end promotion']]
-    : [['classes', `${plural(labels.class)} and streams`], ['subjects', 'Subjects and teachers'], ['promotion', 'Year-end promotion']];
+      ['subjects', 'Subjects and teachers'], ['grading', 'Grading'], ['cards', 'Report cards'], ['promotion', 'Year-end promotion'],
+      ...(modules.messages ? [['messages', 'Messages'] as [Tab, string]] : []), ['data', 'Your data']]
+    : [['classes', `${plural(labels.class)} and streams`], ['subjects', 'Subjects and teachers'], ['promotion', 'Year-end promotion'], ['data', 'Your data']];
   const [tab, setTab] = useTab<Tab>(tabs.map((t) => t[0]), tabs[0][0]);
   return (
     <div>
@@ -28,6 +31,8 @@ export default function Settings() {
       {tab === 'grading' && <GradingTab />}
       {tab === 'cards' && <TemplatesTab />}
       {tab === 'promotion' && <PromotionTab />}
+      {tab === 'messages' && <MessagesSettingsTab />}
+      {tab === 'data' && <Suspense fallback={<Loading />}><DownloadsPanel /></Suspense>}
     </div>
   );
 }
@@ -62,7 +67,7 @@ const MODULE_INFO: Record<string, [string, string]> = {
   fees: ['Fees', 'Fee structure, bills, payments, receipts and reports.'],
   attendance: ['Attendance', 'Daily registers for each class, absence lists and attendance patterns.'],
   marks: ['Marks and report cards', 'Mark entry, results sheets with positions, and printable report cards.'],
-  messages: ['Messages to parents', 'SMS and WhatsApp. Coming in a later phase.'],
+  messages: ['Messages to parents', 'WhatsApp and SMS: fee reminders, receipts, absence alerts, results and notices.'],
 };
 function ModulesTab() {
   const { refresh } = useAuth();

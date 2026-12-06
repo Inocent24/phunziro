@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './auth';
-import { AttendanceIcon, FeesIcon, HomeIcon, MarksIcon, MoreIcon, PupilsIcon, ResultsIcon, SettingsIcon, StaffIcon } from './icons';
+import { AttendanceIcon, FeesIcon, MessagesIcon, HomeIcon, MarksIcon, MoreIcon, PupilsIcon, ResultsIcon, SettingsIcon, StaffIcon } from './icons';
 import { Loading } from './ui';
 import { ROLE_LABEL, todayLocal } from './format';
 import Login from './pages/Login';
@@ -19,6 +19,7 @@ import { clearRejected, prefetchOffline, syncOutbox, useAutoSync, useConnection,
 // Pages most people never open are split out; Attendance, Marks and Pupils stay in the main file so they work offline straight away.
 const Settings = lazy(() => import('./pages/Settings'));
 const Staff = lazy(() => import('./pages/Staff'));
+const Messages = lazy(() => import('./pages/Messages'));
 const ReportCards = lazy(() => import('./pages/ReportCards'));
 const PupilForm = lazy(() => import('./pages/PupilForm'));
 const TransferLetter = lazy(() => import('./pages/Leaving').then((m) => ({ default: m.TransferLetter })));
@@ -52,6 +53,7 @@ export default function App() {
     ...(marksOn ? [{ to: '/marks', label: teacher ? 'My classes' : 'Marks', note: 'Enter and look at marks', Icon: MarksIcon, bar: teacher }] : []),
     ...(marksOn ? [{ to: '/results', label: 'Results', note: 'Class results, positions and report cards', Icon: ResultsIcon, bar: teacher }] : []),
     ...(canFees ? [{ to: '/fees', label: 'Fees', note: 'Payments, who owes, collections', Icon: FeesIcon, bar: true }] : []),
+    ...(modules.messages && user.role !== 'teacher' ? [{ to: '/messages', label: 'Messages', note: 'Fee reminders, results and notices to parents', Icon: MessagesIcon, bar: false }] : []),
     ...(canSettings ? [{ to: '/settings', label: 'Settings', note: 'School, classes, terms, grading', Icon: SettingsIcon, bar: false }] : []),
     ...(isOwner ? [{ to: '/staff', label: 'Staff', note: 'Accounts and passwords', Icon: StaffIcon, bar: false }] : []),
   ];
@@ -100,6 +102,7 @@ export default function App() {
             {canSettings && <Route path="/pupils/:id/history" element={<FullHistory />} />}
             {canFees && <Route path="/fees" element={<Fees />} />}
             {canFees && <Route path="/receipts/:id" element={<Receipt />} />}
+            {modules.messages && user.role !== 'teacher' && <Route path="/messages" element={<Messages />} />}
             {canSettings && <Route path="/settings" element={<Settings />} />}
             {isOwner && <Route path="/staff" element={<Staff />} />}
             <Route path="*" element={<Navigate to="/" replace />} />

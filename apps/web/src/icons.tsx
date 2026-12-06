@@ -8,3 +8,4 @@ export const AttendanceIcon = () => <svg {...p}><rect x="4" y="4" width="16" hei
 export const MarksIcon = () => <svg {...p}><path d="M5 4h11l3 3v13H5z" /><path d="M8 11h8M8 15h5" /></svg>;
 export const ResultsIcon = () => <svg {...p}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>;
 export const MoreIcon = () => <svg {...p}><circle cx="5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="19" cy="12" r="1.2" /></svg>;
+export const MessagesIcon = () => <svg {...p}><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H10l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /><path d="M8 10h8M8 13h5" /></svg>;
