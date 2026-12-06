@@ -7,7 +7,7 @@ type Modules = { fees: boolean; attendance: boolean; marks: boolean; messages: b
 type Ctx = {
   user: User | null; school: { name: string; motto: string | null } | null; modules: Modules; term: any | null;
   loading: boolean; offline: boolean; canFees: boolean;
-  login: (phone: string, password: string) => Promise<void>; logout: () => Promise<void>; refresh: () => Promise<void>;
+  login: (phone: string, password: string) => Promise<void>; demoLogin: (userId: string) => Promise<void>; logout: () => Promise<void>; refresh: () => Promise<void>;
 };
 const NONE: Modules = { fees: false, attendance: false, marks: false, messages: false };
 const AuthCtx = createContext<Ctx>(null as any);
@@ -38,7 +38,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await api('/auth/login', { body: { phone, password } });
     await refresh();
   };
+  const demoLogin = async (userId: string) => {
+    await api('/demo/login', { body: { userId } });
+    await refresh();
+  };
   const logout = async () => { try { await api('/auth/logout', { method: 'POST' }); } finally { setUser(null); } };
   const canFees = !!user && user.role !== 'teacher' && modules.fees;
-  return <AuthCtx.Provider value={{ user, school, modules, term, loading, offline, canFees, login, logout, refresh }}>{children}</AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ user, school, modules, term, loading, offline, canFees, login, demoLogin, logout, refresh }}>{children}</AuthCtx.Provider>;
 }

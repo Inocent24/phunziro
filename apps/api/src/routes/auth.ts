@@ -20,16 +20,18 @@ async function registerFailure(id: string) {
     [id, config.maxFailedLogins, new Date(nowMs() + config.lockMinutes * 60000)]);
 }
 
-const publicUser = (u: any) => ({ id: u.id, full_name: u.full_name, phone: u.phone, role: u.role, campus_id: u.campus_id });
+export const publicUser = (u: any) => ({ id: u.id, full_name: u.full_name, phone: u.phone, role: u.role, campus_id: u.campus_id });
 
 /** Public routes: login and logout. */
+export const makeLoginLimiter = (opts: { rateLimit?: boolean }) => rateLimit({
+  windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false, skipSuccessfulRequests: true,
+  skip: () => (opts.rateLimit === undefined ? config.disableRateLimit : !opts.rateLimit),
+  message: { error: 'Too many login attempts. Try again in 15 minutes.' },
+});
+
 export function publicAuthRoutes(opts: { rateLimit?: boolean }) {
   const r = Router();
-  const loginLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false, skipSuccessfulRequests: true,
-    skip: () => (opts.rateLimit === undefined ? config.disableRateLimit : !opts.rateLimit),
-    message: { error: 'Too many login attempts. Try again in 15 minutes.' },
-  });
+  const loginLimiter = makeLoginLimiter(opts);
   r.post('/auth/login', loginLimiter, async (req, res) => {
     const b = z.object({ phone: z.string().trim().min(1).max(40), password: z.string().min(1).max(500) }).parse(req.body);
     const keys = [normMalawiPhone(b.phone), normPhone(b.phone)].filter((x): x is string => !!x);

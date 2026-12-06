@@ -98,6 +98,7 @@ Sources: zeraki.app/zeraki-finance, zeraki.app/zeraki-analytics, classter.com/pr
 - Export: CSV per area + a full-school zip.
 
 ## Decisions from the user (2026-12-06)
+- **Schools first.** Universities need programmes, semesters with credit hours, course registration, GPA/transcripts, student logins, sponsors (loans board) and admissions, so a university edition would be a separate product built on the same fees/payments core, later. Small private colleges may fit the schools version with light changes (semesters instead of terms, programme + year instead of class), so avoid hard-coding "Term" and "Form" in a way that blocks this.
 - Product name: **Centalis School**.
 - Messages: **both SMS and WhatsApp**. Who pays varies by deal, so it is a per-school setting: messages included in the school's package (Centalis pays) or the school pays (message credits topped up). Build a provider interface plus a per-school message ledger (sent, cost, credits). The provider is still to be chosen: compare SMS gateways that reach Airtel and TNM numbers in Malawi, and the WhatsApp Business Cloud API, before Phase 3.
   - Provider research (2026-12-06, published rates; confirm with quotes before signing):

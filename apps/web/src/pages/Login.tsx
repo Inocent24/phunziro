@@ -1,11 +1,20 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { useAuth } from '../auth';
 import { ApiError } from '../api';
 import { Banner, Field } from '../ui';
+import { api } from '../api';
+import { ROLE_LABEL } from '../format';
 import { phoneInputProps } from '../phone';
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, demoLogin } = useAuth();
+  const [demo, setDemo] = useState<any[]>([]);
+  useEffect(() => { api('/demo/accounts').then((r) => setDemo(r.accounts)).catch(() => setDemo([])); }, []);
+  const tap = async (id: string) => {
+    setBusy(true); setError('');
+    try { await demoLogin(id); } catch (err) { setError(err instanceof ApiError ? err.message : 'Cannot reach the server'); }
+    setBusy(false);
+  };
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -20,6 +29,17 @@ export default function Login() {
     <div className="login">
       <h1>Centalis School</h1>
       <p className="muted" style={{ textAlign: 'center' }}>Sign in with your phone number</p>
+      {demo.length > 0 && (
+        <div className="card stack" style={{ marginBottom: 12 }}>
+          <h2 style={{ marginBottom: 0 }}>Demo accounts</h2>
+          <p className="muted small" style={{ margin: 0 }}>Tap a role to sign in</p>
+          {demo.map((a) => (
+            <button key={a.id} type="button" className="btn secondary" style={{ width: '100%' }} disabled={busy} onClick={() => tap(a.id)}>
+              {ROLE_LABEL[a.role]} &middot; {a.campus_name ?? 'all campuses'}
+            </button>
+          ))}
+        </div>
+      )}
       <form className="card stack" onSubmit={submit}>
         <Banner>{error}</Banner>
         <Field label="Phone number"><input {...phoneInputProps('Enter a valid Malawi number, e.g. 0991 234 567')} value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="username" /></Field>

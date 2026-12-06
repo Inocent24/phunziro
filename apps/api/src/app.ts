@@ -7,6 +7,7 @@ import { authenticate } from './auth';
 import { pgErrorResponse } from './errors';
 import { HttpError } from './util';
 import { publicAuthRoutes, sessionRoutes } from './routes/auth';
+import { demoRoutes } from './routes/demo';
 import { staffRoutes } from './routes/staff';
 import { settingsRoutes } from './routes/settings';
 import { pupilRoutes } from './routes/pupils';
@@ -33,7 +34,8 @@ export function createApp(opts: { rateLimit?: boolean } = {}) {
   });
 
   api.use(publicAuthRoutes(opts));
-  api.use((req, res, next) => (req.path === '/auth/login' || req.path === '/auth/logout' ? next() : authenticate(req, res, next)));
+  api.use(demoRoutes(opts));
+  api.use((req, res, next) => (req.path === '/auth/login' || req.path === '/auth/logout' || req.path.startsWith('/demo/') ? next() : authenticate(req, res, next)));
   api.use(sessionRoutes());
   api.use(settingsRoutes());
   api.use(staffRoutes());

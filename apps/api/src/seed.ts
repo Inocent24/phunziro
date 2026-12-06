@@ -55,7 +55,7 @@ async function main() {
     let owner = '';
     for (const [name, phone, role, ci] of staff) {
       const password = pw();
-      const id = (await c.query('INSERT INTO users(school_id, campus_id, full_name, phone, password_hash, role) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
+      const id = (await c.query('INSERT INTO users(school_id, campus_id, full_name, phone, password_hash, role, is_demo) VALUES ($1,$2,$3,$4,$5,$6,true) RETURNING id',
         [sid, ci === null ? null : campus[ci], name, phone, bcrypt.hashSync(password, 10), role])).rows[0].id;
       if (role === 'owner') owner = id;
       creds.push(`| ${name} | ${role} | ${ci === null ? 'all campuses' : ['Blantyre', 'Zomba'][ci]} | ${phone} | ${password} |`);

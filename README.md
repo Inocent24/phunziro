@@ -14,4 +14,5 @@ npm test                 # vitest + supertest on centalis_school_test
 npm run dev              # API on 127.0.0.1:4200, web on :5200 (proxies /api)
 npm run build
 ```
+`DEMO_MODE=true` in `.env` shows one-tap demo login buttons on the login page (only for accounts flagged `is_demo`); keep it `false` anywhere with real data.
 Demo data only. Money is whole kwacha (bigint). Payments are voided, never deleted; pupils are never hard-deleted.

@@ -37,6 +37,8 @@ export const config = {
   tz,
   cookieSecure: process.env.COOKIE_SECURE === 'true',
   disableRateLimit,
+  // true only for demo deployments; never with real school data
+  demoMode: process.env.DEMO_MODE === 'true',
   tokenTtlSec: 12 * 3600,
   tokenRenewBelowSec: 6 * 3600,
   maxFailedLogins: 5,
