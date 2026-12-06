@@ -43,6 +43,20 @@ export async function pupilStatement(req: Request, pupilId: string) {
   };
 }
 
+/** Owner edits any item. Head and bursar edit only items of their own campus; all-campus items are read-only for them. */
+function assertItemEditable(req: Request, item: { campus_id: string | null }) {
+  if (req.user!.role !== 'owner' && item.campus_id !== req.user!.campus_id) {
+    throw new HttpError(403, item.campus_id ? 'That fee belongs to another campus' : 'Only the owner can change fees that apply to all campuses');
+  }
+}
+/** The same item name must not be billed twice to a pupil: an all-campus item and a campus item of the same name cannot both exist. */
+async function rejectOverlap(termId: string, classId: string, name: string, campusId: string | null, exceptId: string | null) {
+  const r = await pool.query(
+    `SELECT 1 FROM fee_items WHERE term_id=$1 AND class_id=$2 AND lower(name)=lower($3) AND ($4::uuid IS NULL OR id<>$4)
+       AND ($5::uuid IS NULL OR campus_id IS NULL OR campus_id=$5)`, [termId, classId, name, exceptId, campusId]);
+  if (r.rowCount) throw new HttpError(409, `${name} is already in this class's fees for this term`);
+}
+
 export function feeRoutes() {
   const r = Router();
 
@@ -51,23 +65,29 @@ export function feeRoutes() {
     const q = z.object({ term_id: z.preprocess(emptyToUndef, uuid.optional()), class_id: z.preprocess(emptyToUndef, uuid.optional()) }).parse(req.query);
     const termId = await termIdFrom(req, q.term_id);
     const rows = (await pool.query(
-      `SELECT f.id, f.term_id, f.class_id, c.name AS class_name, f.name, f.amount, f.optional FROM fee_items f JOIN classes c ON c.id=f.class_id
-       WHERE f.school_id=$1 AND f.term_id=$2 AND ($3::uuid IS NULL OR f.class_id=$3) ORDER BY c.sort_order, f.optional, f.amount DESC, f.name`,
-      [req.user!.school_id, termId, q.class_id ?? null])).rows;
+      `SELECT f.id, f.term_id, f.class_id, c.name AS class_name, f.campus_id, cp.name AS campus_name, f.name, f.amount, f.optional
+       FROM fee_items f JOIN classes c ON c.id=f.class_id LEFT JOIN campuses cp ON cp.id=f.campus_id
+       WHERE f.school_id=$1 AND f.term_id=$2 AND ($3::uuid IS NULL OR f.class_id=$3) AND ($4::uuid IS NULL OR f.campus_id IS NULL OR f.campus_id=$4)
+       ORDER BY c.sort_order, f.optional, f.amount DESC, f.name`,
+      [req.user!.school_id, termId, q.class_id ?? null, campusScope(req)])).rows;
     res.json({ term_id: termId, fee_items: rows });
   });
   const itemBody = z.object({
-    term_id: uuid.optional(), class_id: uuid, name: z.string().trim().min(2).max(60), amount: money(0), optional: z.boolean().default(false),
+    term_id: uuid.optional(), class_id: uuid, campus_id: uuid.nullable().optional(), name: z.string().trim().min(2).max(60), amount: money(0), optional: z.boolean().default(false),
   });
   r.post('/fee-items', ...finance, async (req, res) => {
     const b = itemBody.parse(req.body);
     const termId = await termIdFrom(req, b.term_id);
     const k = (await pool.query('SELECT 1 FROM classes WHERE id=$1 AND school_id=$2', [b.class_id, req.user!.school_id])).rowCount;
     if (!k) throw new HttpError(400, 'Class not found');
+    const campusId = b.campus_id ?? null;
+    if (req.user!.role !== 'owner' && campusId !== req.user!.campus_id) throw new HttpError(403, 'You can only set fees for your own campus');
+    if (campusId && !(await pool.query('SELECT 1 FROM campuses WHERE id=$1 AND school_id=$2', [campusId, req.user!.school_id])).rowCount) throw new HttpError(400, 'Campus not found');
+    await rejectOverlap(termId, b.class_id, b.name, campusId, null);
     let row;
     try {
-      row = (await pool.query('INSERT INTO fee_items(school_id, term_id, class_id, name, amount, optional) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
-        [req.user!.school_id, termId, b.class_id, b.name, b.amount, b.optional])).rows[0];
+      row = (await pool.query('INSERT INTO fee_items(school_id, term_id, class_id, campus_id, name, amount, optional) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *',
+        [req.user!.school_id, termId, b.class_id, campusId, b.name, b.amount, b.optional])).rows[0];
     } catch (e: any) {
       if (e?.code === '23505') throw new HttpError(409, `${b.name} is already in this class's fees for this term`);
       throw e;
@@ -80,7 +100,9 @@ export function feeRoutes() {
     const b = z.object({ name: itemBody.shape.name, amount: money(0), optional: z.boolean() }).partial().parse(req.body);
     const cur = (await pool.query('SELECT * FROM fee_items WHERE id=$1 AND school_id=$2', [id, req.user!.school_id])).rows[0];
     if (!cur) throw new HttpError(404, 'Fee item not found');
+    assertItemEditable(req, cur);
     const m = { ...cur, ...b };
+    await rejectOverlap(cur.term_id, cur.class_id, m.name, cur.campus_id, id);
     let row;
     try {
       row = (await pool.query('UPDATE fee_items SET name=$2, amount=$3, optional=$4 WHERE id=$1 RETURNING *', [id, m.name, m.amount, m.optional])).rows[0];
@@ -93,8 +115,10 @@ export function feeRoutes() {
   });
   r.delete('/fee-items/:id', ...finance, async (req, res) => {
     const id = uuid.parse(req.params.id);
-    const cur = (await pool.query('DELETE FROM fee_items WHERE id=$1 AND school_id=$2 RETURNING *', [id, req.user!.school_id])).rows[0];
-    if (!cur) throw new HttpError(404, 'Fee item not found');
+    const found = (await pool.query('SELECT * FROM fee_items WHERE id=$1 AND school_id=$2', [id, req.user!.school_id])).rows[0];
+    if (!found) throw new HttpError(404, 'Fee item not found');
+    assertItemEditable(req, found);
+    const cur = (await pool.query('DELETE FROM fee_items WHERE id=$1 RETURNING *', [id])).rows[0];
     await audit(pool, req.user!.school_id, req.user!.id, 'fee_item.delete', 'fee_item', id, cur, null);
     res.json({ ok: true });
   });
@@ -106,7 +130,7 @@ export function feeRoutes() {
     const termId = await termIdFrom(req, typeof req.query.term_id === 'string' ? req.query.term_id : null);
     const rows = (await pool.query(
       `SELECT f.id, f.name, f.amount, EXISTS (SELECT 1 FROM pupil_fee_items x WHERE x.fee_item_id=f.id AND x.pupil_id=$1) AS taken
-       FROM fee_items f WHERE f.term_id=$2 AND f.class_id=$3 AND f.optional ORDER BY f.name`, [id, termId, pupil.class_id])).rows;
+       FROM fee_items f WHERE f.term_id=$2 AND f.class_id=$3 AND f.optional AND (f.campus_id IS NULL OR f.campus_id=$4) ORDER BY f.name`, [id, termId, pupil.class_id, pupil.campus_id])).rows;
     res.json({ term_id: termId, items: rows });
   });
   r.put('/pupils/:id/optional-items', ...finance, async (req, res) => {
@@ -115,7 +139,7 @@ export function feeRoutes() {
     const pupil = await loadPupil(req, id);
     const termId = await termIdFrom(req, b.term_id);
     await tx(async (c) => {
-      const valid = (await c.query('SELECT id FROM fee_items WHERE term_id=$1 AND class_id=$2 AND optional AND id = ANY($3::uuid[])', [termId, pupil.class_id, b.fee_item_ids])).rows.map((x) => x.id);
+      const valid = (await c.query('SELECT id FROM fee_items WHERE term_id=$1 AND class_id=$2 AND optional AND (campus_id IS NULL OR campus_id=$4) AND id = ANY($3::uuid[])', [termId, pupil.class_id, b.fee_item_ids, pupil.campus_id])).rows.map((x) => x.id);
       if (valid.length !== new Set(b.fee_item_ids).size) throw new HttpError(400, 'One of those items is not an optional item for this pupil\'s class and term');
       const before = (await c.query('SELECT fee_item_id FROM pupil_fee_items WHERE pupil_id=$1 AND fee_item_id IN (SELECT id FROM fee_items WHERE term_id=$2)', [id, termId])).rows.map((x) => x.fee_item_id);
       await c.query('DELETE FROM pupil_fee_items WHERE pupil_id=$1 AND fee_item_id IN (SELECT id FROM fee_items WHERE term_id=$2)', [id, termId]);

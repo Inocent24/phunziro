@@ -206,3 +206,47 @@ describe('reports', () => {
     expect(TODAY).toBe('2026-11-26');
   });
 });
+
+describe('fee structure per campus', () => {
+  it('head and bursar change only their own campus items; the owner changes any', async () => {
+    const allItem = (await pool.query(`SELECT id FROM fee_items WHERE term_id=$1 AND name='Tuition'`, [w.t2])).rows[0].id;
+    const z2 = await w.item(w.t2, w.f1, 'Zomba lab', 7000, false, w.c2);
+    const b1 = await as(PHONES.bursar1);
+    expect((await b1.patch(`/api/fee-items/${allItem}`).send({ amount: 1 })).status).toBe(403);
+    expect((await b1.delete(`/api/fee-items/${allItem}`).send({})).status).toBe(403);
+    expect((await b1.patch(`/api/fee-items/${z2}`).send({ amount: 1 })).status).toBe(403);
+    expect((await b1.delete(`/api/fee-items/${z2}`).send({})).status).toBe(403);
+    expect((await b1.post('/api/fee-items').send({ class_id: w.f1, name: 'Everyone fee', amount: 1000, campus_id: null })).status).toBe(403);
+    expect((await b1.post('/api/fee-items').send({ class_id: w.f1, name: 'Zomba only', amount: 1000, campus_id: w.c2 })).status).toBe(403);
+    const mine = await b1.post('/api/fee-items').send({ class_id: w.f1, name: 'Blantyre lab', amount: 6000, campus_id: w.c1 });
+    expect(mine.status).toBe(201);
+    expect((await b1.patch(`/api/fee-items/${mine.body.fee_item.id}`).send({ amount: 6500 })).status).toBe(200);
+    // the bursar still sees all-campus and own-campus items, but not other campuses'
+    const names = (await b1.get('/api/fee-items')).body.fee_items.map((i: any) => i.name);
+    expect(names).toContain('Tuition');
+    expect(names).toContain('Blantyre lab');
+    expect(names).not.toContain('Zomba lab');
+    expect((await b1.delete(`/api/fee-items/${mine.body.fee_item.id}`).send({})).status).toBe(200);
+    const o = await as(PHONES.owner);
+    expect((await o.patch(`/api/fee-items/${allItem}`).send({ amount: 101000 })).status).toBe(200);
+    expect((await o.patch(`/api/fee-items/${z2}`).send({ amount: 7500 })).status).toBe(200);
+    expect((await o.delete(`/api/fee-items/${z2}`).send({})).status).toBe(200);
+    expect((await o.post('/api/fee-items').send({ class_id: w.f1, name: 'Everyone fee', amount: 1000 })).status).toBe(201);
+  });
+  it('a pupil is billed only the items for their own campus', async () => {
+    await w.item(w.t2, w.f1, 'Blantyre lab', 6000, false, w.c1);
+    await w.item(w.t2, w.f1, 'Zomba lab', 7000, false, w.c2);
+    const o = await as(PHONES.owner);
+    await o.post('/api/bills/generate').send({});
+    expect(await billTotal(w.pupils.a, w.t2)).toBe(120000 + 6000);
+    expect(await billTotal(w.pupils.z, w.t2)).toBe(120000 + 7000);
+    expect((await billLines(w.pupils.z, w.t2)).map((l: any) => l.description)).not.toContain('Blantyre lab');
+  });
+  it('a campus-only optional item is offered only to pupils of that campus', async () => {
+    const zb = await w.item(w.t2, w.f1, 'Zomba boarding', 90000, true, w.c2);
+    const o = await as(PHONES.owner);
+    expect((await o.get(`/api/pupils/${w.pupils.a}/optional-items`)).body.items.map((i: any) => i.id)).not.toContain(zb);
+    expect((await o.get(`/api/pupils/${w.pupils.z}/optional-items`)).body.items.map((i: any) => i.id)).toContain(zb);
+    expect((await o.put(`/api/pupils/${w.pupils.a}/optional-items`).send({ fee_item_ids: [zb] })).status).toBe(400);
+  });
+});

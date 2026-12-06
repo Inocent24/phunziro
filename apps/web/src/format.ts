@@ -13,3 +13,8 @@ export const fullName = (p: { first_name: string; last_name: string }) => `${p.f
 export const ROLE_LABEL: Record<string, string> = { owner: 'Owner', head: 'Head teacher', bursar: 'Bursar', teacher: 'Teacher' };
 export const STATUS_LABEL: Record<string, string> = { active: 'Active', left: 'Left', transferred: 'Transferred', graduated: 'Graduated' };
 export const todayLocal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Blantyre' }).format(new Date());
+/** "6 Dec" */
+export function fmtShort(s: string) {
+  const [, m, d] = s.slice(0, 10).split('-').map(Number);
+  return `${d} ${MON[m - 1]}`;
+}

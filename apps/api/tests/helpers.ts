@@ -53,8 +53,8 @@ export async function world() {
     return id as string;
   };
   const pupils = { a: await pupil('1001', 'Alice', c1, streams.c1f1), b: await pupil('1002', 'Bella', c1, streams.c1f1), z: await pupil('2001', 'Zuri', c2, streams.c2f1) };
-  const item = async (term: string, cls: string, name: string, amount: number, optional = false) =>
-    (await q('INSERT INTO fee_items(school_id, term_id, class_id, name, amount, optional) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id', [sid, term, cls, name, amount, optional])).id as string;
+  const item = async (term: string, cls: string, name: string, amount: number, optional = false, campus: string | null = null) =>
+    (await q('INSERT INTO fee_items(school_id, term_id, class_id, name, amount, optional, campus_id) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [sid, term, cls, name, amount, optional, campus])).id as string;
   return { sid, c1, c2, users, t1, t2, f1, f2, streams, pupils, item };
 }
 

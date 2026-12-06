@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { Banner, Empty, Field, Loading, useAction, useLoad } from '../ui';
-import { fmtDate, fullName, methodLabel, mk, STATUS_LABEL } from '../format';
+import { fmtDate, fmtShort, fullName, methodLabel, mk, STATUS_LABEL } from '../format';
 import PayForm from './PayForm';
 
 export default function PupilProfile() {
@@ -118,7 +118,7 @@ export default function PupilProfile() {
           ))}
           <h3>Payments</h3>
           {s.payments.length === 0 && <p className="muted small">No payments yet.</p>}
-          <div className="table-wrap"><table><tbody>
+          <div className="table-wrap only-wide"><table><tbody>
             {s.payments.map((pay: any) => (
               <tr key={pay.id} className={pay.voided_at ? 'voided' : ''}>
                 <td>{fmtDate(pay.paid_on)}<div className="small muted">{pay.receipt_no}</div></td>
@@ -128,6 +128,13 @@ export default function PupilProfile() {
               </tr>
             ))}
           </tbody></table></div>
+          <div className="only-narrow">{s.payments.map((pay: any) => (
+            <div className={`crow ${pay.voided_at ? 'voided' : ''}`} key={pay.id}>
+              <div className="l1"><span>{methodLabel(pay.method)}</span><span>{mk(pay.amount)}</span></div>
+              <div className="l2">{fmtShort(pay.paid_on)} &middot; {pay.receipt_no}{pay.reference ? ` · ${pay.reference}` : ''}</div>
+              {pay.voided_at && <div className="l2 owed" style={{ textDecoration: 'none' }}>Voided: {pay.void_reason}</div>}
+              <div className="l2 no-print"><Link to={`/receipts/${pay.id}`}>Receipt</Link>{!pay.voided_at && <> &middot; <a href="#void" onClick={(e) => { e.preventDefault(); setVoidId(pay.id); }}>Void</a></>}</div>
+            </div>))}</div>
           {voidId && <div className="stack no-print" style={{ marginTop: 10 }}>
             <Field label="Why is this payment being voided?"><input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
             <div className="row"><button className="btn danger" disabled={busy || reason.trim().length < 3} onClick={doVoid}>Void payment</button><button className="btn secondary" onClick={() => setVoidId(null)}>Cancel</button></div>

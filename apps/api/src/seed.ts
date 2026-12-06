@@ -95,12 +95,12 @@ async function main() {
     const optional: Record<string, string[]> = {}; // `${termIdx}:${classIdx}` -> [boarding id, transport id]
     for (const ti of [0, 1]) {
       for (const [k, name] of clsNames.entries()) {
-        const ins = async (n: string, amount: number, opt: boolean) =>
-          (await c.query('INSERT INTO fee_items(school_id, term_id, class_id, name, amount, optional) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id', [sid, term[ti], cls[k], n, amount, opt])).rows[0].id as string;
+        const ins = async (n: string, amount: number, opt: boolean, campusId: string | null = null) =>
+          (await c.query('INSERT INTO fee_items(school_id, term_id, class_id, campus_id, name, amount, optional) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [sid, term[ti], cls[k], campusId, n, amount, opt])).rows[0].id as string;
         await ins('Tuition', FEES[name], false);
         await ins('Development fund', 15000, false);
         await ins('Exam fee', 10000, false);
-        optional[`${ti}:${k}`] = [await ins('Boarding', 90000, true), await ins('Transport', 30000, true)];
+        optional[`${ti}:${k}`] = [await ins('Boarding', 90000, true, campus[1]), await ins('Transport', 30000, true)];
       }
     }
 

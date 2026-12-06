@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { Banner, Empty, Field, Loading, Tabs, useAction, useLoad } from '../ui';
-import { fmtDate, fullName, methodLabel, mk } from '../format';
+import { fmtDate, fmtShort, fullName, methodLabel, mk } from '../format';
 import PayForm from './PayForm';
 
 type Tab = 'payments' | 'structure' | 'bill' | 'defaulters' | 'collections';
@@ -29,7 +29,8 @@ function PaymentsTab() {
   const [q, setQ] = useState('');
   const [pick, setPick] = useState<any>(null);
   const search = useLoad(q.trim().length >= 2 ? `/pupils?q=${encodeURIComponent(q.trim())}&limit=8` : null, [q]);
-  const recent = useLoad('/payments?limit=50');
+  const [limit, setLimit] = useState(20);
+  const recent = useLoad(`/payments?limit=${limit}`);
   return (
     <div className="stack">
       <div className="card stack">
@@ -47,25 +48,38 @@ function PaymentsTab() {
       </div>
       <div className="card">
         <h2>Latest payments</h2>
-        {recent.loading && !recent.data ? <Loading /> : recent.data?.payments.length === 0 ? <Empty>No payments yet.</Empty> : (
-          <div className="table-wrap"><table><thead><tr><th>Date</th><th>Pupil</th><th>Method</th><th className="num">Amount</th><th /></tr></thead><tbody>
+        {recent.loading && !recent.data ? <Loading /> : recent.data?.payments.length === 0 ? <Empty>No payments yet.</Empty> : <>
+          <div className="table-wrap only-wide"><table><thead><tr><th>Date</th><th>Pupil</th><th>Method</th><th className="num">Amount</th><th /></tr></thead><tbody>
             {recent.data?.payments.map((p: any) => (
               <tr key={p.id} className={p.voided_at ? 'voided' : ''}><td>{fmtDate(p.paid_on)}</td><td><Link to={`/pupils/${p.pupil_id}`}>{fullName(p)}</Link></td><td>{methodLabel(p.method)}</td><td className="num">{mk(p.amount)}</td><td><Link to={`/receipts/${p.id}`}>{p.receipt_no}</Link></td></tr>
             ))}</tbody></table></div>
-        )}
+          <div className="only-narrow">
+            {recent.data?.payments.map((p: any) => (
+              <div className={`crow ${p.voided_at ? 'voided' : ''}`} key={p.id}>
+                <div className="l1"><Link to={`/pupils/${p.pupil_id}`}>{fullName(p)}</Link><span>{mk(p.amount)}</span></div>
+                <div className="l2">{fmtShort(p.paid_on)} &middot; {methodLabel(p.method)} &middot; <Link to={`/receipts/${p.id}`}>{p.receipt_no}</Link></div>
+              </div>
+            ))}</div>
+          {recent.data?.payments.length === limit && <div className="row" style={{ justifyContent: 'center', marginTop: 10 }}>
+            <button className="btn secondary small" onClick={() => setLimit(limit + 20)}>Show more</button></div>}
+        </>}
       </div>
     </div>
   );
 }
 
 function StructureTab() {
+  const { user } = useAuth();
+  const isOwner = user!.role === 'owner';
   const classes = useLoad('/classes');
+  const campuses = useLoad('/campuses');
   const items = useLoad('/fee-items');
+  const editable = (i: any) => isOwner || i.campus_id === user!.campus_id;
   const { busy, error, run, setError } = useAction();
-  const [form, setForm] = useState({ class_id: '', name: '', amount: '', optional: false });
+  const [form, setForm] = useState({ class_id: '', campus_id: '', name: '', amount: '', optional: false });
   const [edit, setEdit] = useState<any>(null);
   const add = () => run(async () => {
-    await api('/fee-items', { body: { class_id: form.class_id, name: form.name, amount: Number(form.amount.replace(/,/g, '')), optional: form.optional } });
+    await api('/fee-items', { body: { class_id: form.class_id, campus_id: isOwner ? (form.campus_id || null) : user!.campus_id, name: form.name, amount: Number(form.amount.replace(/,/g, '')), optional: form.optional } });
     setForm({ ...form, name: '', amount: '', optional: false }); items.reload();
   });
   const save = () => run(async () => { await api(`/fee-items/${edit!.id}`, { method: 'PATCH', body: { name: edit!.name, amount: Number(edit!.amount.replace(/,/g, '')), optional: edit!.optional } }); setEdit(null); items.reload(); });
@@ -87,8 +101,8 @@ function StructureTab() {
                 <label className="check"><input type="checkbox" checked={edit.optional} onChange={(e) => setEdit({ ...edit, optional: e.target.checked })} />Optional</label>
                 <div className="row"><button className="btn small" disabled={busy} onClick={save}>Save</button><button className="btn secondary small" onClick={() => { setEdit(null); setError(''); }}>Cancel</button></div></div></td></tr>
             ) : (
-              <tr key={i.id}><td>{i.name}{i.optional && <> <span className="badge warn">Optional</span></>}</td><td className="num">{mk(i.amount)}</td>
-                <td className="num nowrap"><a href="#edit" onClick={(e) => { e.preventDefault(); setEdit({ id: i.id, name: i.name, amount: String(i.amount), optional: i.optional }); }}>Edit</a> | <a href="#del" onClick={(e) => { e.preventDefault(); del(i.id); }}>Remove</a></td></tr>
+              <tr key={i.id}><td>{i.name}{i.optional && <> <span className="badge warn">Optional</span></>}<div className="muted small">{i.campus_name ? `${i.campus_name} only` : 'All campuses'}</div></td><td className="num">{mk(i.amount)}</td>
+                <td className="num nowrap">{editable(i) ? <><a href="#edit" onClick={(e) => { e.preventDefault(); setEdit({ id: i.id, name: i.name, amount: String(i.amount), optional: i.optional }); }}>Edit</a> | <a href="#del" onClick={(e) => { e.preventDefault(); del(i.id); }}>Remove</a></> : <span className="muted small">Owner only</span>}</td></tr>
             ))}</tbody></table>
           </div>
         );
@@ -97,6 +111,9 @@ function StructureTab() {
         <h2>Add a fee item</h2>
         <div className="form">
           <Field label="Class"><select value={form.class_id} onChange={(e) => setForm({ ...form, class_id: e.target.value })}><option value="">Choose...</option>{classes.data?.classes.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+          <Field label="Campus">{isOwner
+            ? <select value={form.campus_id} onChange={(e) => setForm({ ...form, campus_id: e.target.value })}><option value="">All campuses</option>{campuses.data?.campuses.map((c: any) => <option key={c.id} value={c.id}>{c.name} only</option>)}</select>
+            : <select value={user!.campus_id ?? ''} disabled>{campuses.data?.campuses.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}</Field>
           <Field label="Name"><input value={form.name} placeholder="Tuition, Boarding..." onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <Field label="Amount (MK)"><input inputMode="numeric" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
           <label className="check"><input type="checkbox" checked={form.optional} onChange={(e) => setForm({ ...form, optional: e.target.checked })} />Optional item</label>
@@ -157,11 +174,19 @@ function DefaultersTab() {
         {d.loading && !d.data ? <Loading /> : <>
           <p><strong>{d.data?.defaulters.length}</strong> pupils owe a total of <strong className="owed">{mk(d.data?.total_owed ?? 0)}</strong></p>
           {d.data?.defaulters.length === 0 ? <Empty>Nobody owes anything.</Empty> : (
-            <div className="table-wrap"><table><thead><tr><th>Pupil</th><th>Class</th><th>Parent phone</th><th className="num">Owes</th></tr></thead><tbody>
-              {d.data.defaulters.map((p: any) => (
-                <tr key={p.id}><td><Link to={`/pupils/${p.id}`}>{fullName(p)}</Link><div className="muted small">No. {p.admission_no}</div></td><td>{p.class_name} {p.stream_name}</td>
-                  <td>{p.guardian_phone ? <a href={`tel:${p.guardian_phone}`}>{p.guardian_phone}</a> : ''}<div className="muted small">{p.guardian_name}</div></td><td className="num owed">{mk(p.balance)}</td></tr>
-              ))}</tbody></table></div>
+            <>
+              <div className="table-wrap only-wide"><table><thead><tr><th>Pupil</th><th>Class</th><th>Parent phone</th><th className="num">Owes</th></tr></thead><tbody>
+                {d.data.defaulters.map((p: any) => (
+                  <tr key={p.id}><td><Link to={`/pupils/${p.id}`}>{fullName(p)}</Link><div className="muted small">No. {p.admission_no}</div></td><td>{p.class_name} {p.stream_name}</td>
+                    <td>{p.guardian_phone ? <a href={`tel:${p.guardian_phone}`}>{p.guardian_phone}</a> : ''}<div className="muted small">{p.guardian_name}</div></td><td className="num owed">{mk(p.balance)}</td></tr>
+                ))}</tbody></table></div>
+              <div className="only-narrow">{d.data.defaulters.map((p: any) => (
+                <div className="crow" key={p.id}>
+                  <div className="l1"><Link to={`/pupils/${p.id}`}>{fullName(p)}</Link><span className="owed">{mk(p.balance)}</span></div>
+                  <div className="l2">{p.class_name} {p.stream_name} &middot; No. {p.admission_no}</div>
+                  <div className="l2">{p.guardian_name} {p.guardian_phone && <>&middot; <a href={`tel:${p.guardian_phone}`}>{p.guardian_phone}</a></>}</div>
+                </div>))}</div>
+            </>
           )}
         </>}
       </div>
