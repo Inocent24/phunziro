@@ -1,0 +1,49 @@
+import { Request } from 'express';
+import { Pool, PoolClient } from 'pg';
+import { pool } from './db';
+import { assertCampus, campusScope } from './auth';
+import { HttpError } from './util';
+
+export const PUPIL_SELECT = `
+  p.id, p.school_id, p.campus_id, p.admission_no, p.first_name, p.last_name, p.sex, p.date_of_birth, p.stream_id,
+  p.status, p.admitted_on, p.left_on, p.notes, c.id AS class_id, c.name AS class_name, s.name AS stream_name, cp.name AS campus_name`;
+export const PUPIL_FROM = `
+  pupils p JOIN streams s ON s.id = p.stream_id JOIN classes c ON c.id = s.class_id JOIN campuses cp ON cp.id = p.campus_id`;
+
+/** One pupil, only if it is in the user's school AND (for non-owners) in the user's campus. Otherwise 404, so other campuses stay invisible. */
+export async function loadPupil(req: Request, id: string, db: Pool | PoolClient = pool, forUpdate = false) {
+  const scope = campusScope(req);
+  const r = await db.query(
+    `SELECT ${PUPIL_SELECT} FROM ${PUPIL_FROM} WHERE p.id=$1 AND p.school_id=$2 AND ($3::uuid IS NULL OR p.campus_id=$3) ${forUpdate ? 'FOR UPDATE OF p' : ''}`,
+    [id, req.user!.school_id, scope]);
+  if (!r.rows[0]) throw new HttpError(404, 'Pupil not found');
+  return r.rows[0];
+}
+
+export async function guardiansOf(pupilId: string, db: Pool | PoolClient = pool) {
+  return (await db.query(
+    `SELECT g.id, g.name, g.phone, g.relationship, pg.is_primary FROM pupil_guardians pg JOIN guardians g ON g.id = pg.guardian_id
+     WHERE pg.pupil_id=$1 ORDER BY pg.is_primary DESC, g.created_at`, [pupilId])).rows;
+}
+
+export type GuardianInput = { name: string; phone: string; relationship?: string; is_primary?: boolean };
+
+export async function replaceGuardians(c: PoolClient, schoolId: string, pupilId: string, list: GuardianInput[]) {
+  const old = (await c.query('SELECT guardian_id FROM pupil_guardians WHERE pupil_id=$1', [pupilId])).rows.map((r) => r.guardian_id);
+  await c.query('DELETE FROM pupil_guardians WHERE pupil_id=$1', [pupilId]);
+  if (old.length) await c.query('DELETE FROM guardians WHERE id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM pupil_guardians x WHERE x.guardian_id = guardians.id)', [old]);
+  const primaryIdx = Math.max(0, list.findIndex((g) => g.is_primary));
+  for (const [i, g] of list.entries()) {
+    const gid = (await c.query('INSERT INTO guardians(school_id, name, phone, relationship) VALUES ($1,$2,$3,$4) RETURNING id',
+      [schoolId, g.name, g.phone, g.relationship ?? null])).rows[0].id;
+    await c.query('INSERT INTO pupil_guardians(pupil_id, guardian_id, is_primary) VALUES ($1,$2,$3)', [pupilId, gid, i === primaryIdx]);
+  }
+}
+
+/** A stream the user may put a pupil in: same school, and (non-owner) their own campus. */
+export async function usableStream(req: Request, streamId: string, db: Pool | PoolClient = pool) {
+  const s = (await db.query('SELECT id, campus_id, class_id FROM streams WHERE id=$1 AND school_id=$2', [streamId, req.user!.school_id])).rows[0];
+  if (!s) throw new HttpError(400, 'Stream not found');
+  assertCampus(req, s.campus_id);
+  return s;
+}
