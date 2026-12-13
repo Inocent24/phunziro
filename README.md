@@ -1,23 +1,48 @@
 # Phunziro
 
-School management PWA (pupils and fees first). See `docs/PLAN.md` for the plan and `CLAUDE.md` for project rules.
-Monorepo: `apps/api` (Express 5 + TypeScript + PostgreSQL) and `apps/web` (React + Vite + PWA).
+School management software for Malawian primary and secondary schools, by Centalis. It works on a phone and on a laptop, and parents need no app.
 
-## Setup
+## What it does
+
+- **Pupils:** one record from admission to leaving, with promotion to the next class at year end
+- **Fees:** bill the whole school in one step at the start of term, record payments, print receipts and track balances. Unpaid balances carry over to the next term.
+- **Attendance:** teachers mark registers on their phone, even with no internet. Entries sync when the connection comes back.
+- **Marks and report cards:** enter marks once and get report cards, class positions and subject averages. Each school sets its own grading.
+- **Messages:** send fee reminders and notices to parents by SMS or WhatsApp
+- **Expenses:** record school spending next to fees collected
+- **Several campuses:** the owner sees every campus; staff see only their own
+
+## Who uses it
+
+| Role | Can do |
+|---|---|
+| Owner | Everything, including staff accounts and school settings |
+| Head teacher | Runs their campus |
+| Bursar | Fees, payments, receipts and fee reports |
+| Teacher | Attendance and marks for their own classes |
+
+## How it is built
+
+| Part | Folder | Tools |
+|---|---|---|
+| App | `apps/web` | React, Vite, TypeScript, installable on a phone |
+| Server | `apps/api` | Express, TypeScript, PostgreSQL |
+
+## Run it on your computer
+
+You need Node 20 or newer and PostgreSQL 16.
+
 ```bash
 npm install
-cp .env.example .env     # set DATABASE_URL users; JWT_SECRET: openssl rand -base64 48
-createdb centalis_school && createdb centalis_school_test
+cp .env.example .env     # fill in DATABASE_URL; JWT_SECRET: openssl rand -base64 48
+createdb phunziro && createdb phunziro_test
 npm run migrate
-npm run seed             # demo school; logins written to apps/api/SEED_CREDENTIALS.local.md (gitignored)
-npm test                 # vitest + supertest on centalis_school_test
-npm run dev              # API on 127.0.0.1:4200, web on :5200 (proxies /api)
-npm run build
+npm run seed             # two demo schools; logins go to apps/api/SEED_CREDENTIALS.local.md
+npm run dev              # server on 127.0.0.1:4200, app on http://localhost:5200
 ```
-`DEMO_MODE=true` in `.env` shows one-tap demo login buttons on the login page (only for accounts flagged `is_demo`); keep it `false` anywhere with real data.
-Demo data only. Money is whole kwacha (bigint). Payments are voided, never deleted; pupils are never hard-deleted.
 
-## Phase 2 (attendance, marks, report cards, offline)
-`npm run migrate` then `npm run seed`: on an existing database the seed only adds the missing Phase 2 demo data (subjects, teachers, marks, attendance) and appends the new demo logins to `apps/api/SEED_CREDENTIALS.local.md`; existing logins are untouched.
-Classes are school-defined (name, sort order, level): promotion moves a class to the next sort order within its level. Grading schemes and report templates ship as editable starting values; the owner assigns them per class in Settings.
-Attendance and mark entry keep working offline: saves go to an IndexedDB outbox and sync by `client_uuid` (idempotent, last write wins).
+Tests: `npm test`. Build: `npm run build`.
+
+Set `DEMO_MODE=true` in `.env` to show one-tap demo logins. Keep it `false` anywhere with real school data.
+
+All data in this project is demo data.
