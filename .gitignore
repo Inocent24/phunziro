@@ -12,3 +12,13 @@ apps/web/tsconfig.tsbuildinfo
 .claude/
 .remember/
 graphify-out/
+
+# Local AI tool files
+.agents/
+.claude/
+CLAUDE.md
+AGENTS.md
+skills-lock.json
+graphify-out/
+.impeccable/
+.taste-skill/
